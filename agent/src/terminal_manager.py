@@ -72,10 +72,11 @@ class TerminalSession:
             while self.running:
                 # Read in chunks to avoid blocking
                 try:
-                    # socket._sock is the underlying socket
+                    # Use the socket directly (works for both Unix socket and Named Pipe on Windows)
+                    sock = getattr(self.socket, '_sock', self.socket)
                     output = await asyncio.get_event_loop().run_in_executor(
                         None,
-                        lambda: self.socket._sock.recv(4096)
+                        lambda: sock.recv(4096)
                     )
                     
                     if not output:
@@ -99,10 +100,11 @@ class TerminalSession:
         """Send input to terminal"""
         try:
             if self.socket and self.running:
-                # Encode and send input
+                # Use the socket directly (works for both Unix socket and Named Pipe on Windows)
+                sock = getattr(self.socket, '_sock', self.socket)
                 await asyncio.get_event_loop().run_in_executor(
                     None,
-                    lambda: self.socket._sock.sendall(data.encode('utf-8'))
+                    lambda: sock.sendall(data.encode('utf-8'))
                 )
         except Exception as e:
             logger.error(f"Error sending terminal input: {e}")

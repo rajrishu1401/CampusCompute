@@ -548,16 +548,11 @@ class CampusComputeAgent:
         """Send terminal output to broker"""
         try:
             if self.ws_client and self.ws_client.connected:
-                message = {
-                    'type': 'TERMINAL_OUTPUT',
-                    'deviceId': self.config.device_id,
-                    'timestamp': datetime.utcnow().isoformat(),
-                    'payload': {
-                        'terminal_session_id': terminal_session_id,
-                        'output': output
-                    }
+                payload = {
+                    'terminal_session_id': terminal_session_id,
+                    'output': output
                 }
                 
-                await self.ws_client.send_message(message)
+                await self.ws_client.send_message('TERMINAL_OUTPUT', payload)
         except Exception as e:
             logger.error(f"Failed to send terminal output: {e}")
