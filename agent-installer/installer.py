@@ -43,7 +43,7 @@ class AgentInstaller:
         
         self.root = tk.Tk()
         self.root.title("CampusCompute Agent Installer")
-        self.root.geometry("600x550")
+        self.root.geometry("600x610")
         self.root.resizable(False, False)
         
         # Installation paths
@@ -53,7 +53,7 @@ class AgentInstaller:
         # Variables
         self.token_var = tk.StringVar()
         self.device_name_var = tk.StringVar(value=socket.gethostname())
-        self.backend_url_var = tk.StringVar(value="ws://localhost:8081/ws/agent")
+        self.backend_url_var = tk.StringVar(value="wss://campuscompute.onrender.com/ws/agent")
         self.install_docker_var = tk.BooleanVar(value=True)
         self.install_python_var = tk.BooleanVar(value=True)
         
@@ -548,13 +548,25 @@ class AgentInstaller:
         # Convert to string and replace backslashes with forward slashes for YAML
         log_file_path = str(log_dir / "agent.log").replace('\\', '/')
         
+        # Normalize broker WebSocket URL
+        broker_url = self.backend_url_var.get().strip().rstrip('/')
+        if broker_url.startswith("https://"):
+            broker_url = "wss://" + broker_url[len("https://"):]
+        elif broker_url.startswith("http://"):
+            broker_url = "ws://" + broker_url[len("http://"):]
+        if not broker_url.endswith("/ws/agent"):
+            broker_url = f"{broker_url}/ws/agent"
+
+        device_name = self.device_name_var.get().strip() or socket.gethostname()
+        token = self.token_var.get().strip()
+
         config_content = f"""broker:
-  url: "{self.backend_url_var.get()}"
-  enrollment_token: "{self.token_var.get()}"
+  url: "{broker_url}"
+  enrollment_token: "{token}"
 
 device:
-  device_id: "{self.device_name_var.get()}"
-  hostname: "{self.device_name_var.get()}"
+  device_id: "{device_name}"
+  hostname: "{device_name}"
   lab_name: "Default Lab"
   organization_id: 1
 
