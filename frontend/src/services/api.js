@@ -28,11 +28,22 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Unauthorized - clear token and redirect to login
+    const requestUrl = error.config?.url || '';
+    const isAuthRequest =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/first-login') ||
+      requestUrl.includes('/organizations/register');
+    const isAuthPage = ['/login', '/register', '/first-time-setup'].includes(
+      window.location.pathname
+    );
+
+    if (error.response?.status === 401 && !isAuthRequest) {
+      // Unauthorized on protected route - clear token and redirect to login
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      if (!isAuthPage) {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }

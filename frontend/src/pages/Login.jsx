@@ -54,7 +54,12 @@ function Login() {
         setError(response.message || 'Login failed');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+      setError(
+        err.response?.data?.message ||
+          (err.response
+            ? 'Login failed. Please check your username and password.'
+            : 'Unable to connect to the backend server. Please try again shortly.')
+      );
     } finally {
       setLoading(false);
     }
