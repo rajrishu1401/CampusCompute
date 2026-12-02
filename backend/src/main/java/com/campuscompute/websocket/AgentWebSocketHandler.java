@@ -85,8 +85,8 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         }
         
         if (deviceId == null) {
-            log.error("No deviceId provided in connection, closing");
-            session.close(CloseStatus.BAD_DATA.withReason("Missing deviceId or enrollmentToken"));
+            log.error("No deviceId provided or device not registered, closing connection");
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Device not found or not registered"));
             return;
         }
         
@@ -94,7 +94,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         Device device = deviceService.getDeviceById(deviceId).orElse(null);
         if (device == null) {
             log.error("Device {} not found, closing connection", deviceId);
-            session.close(CloseStatus.BAD_DATA.withReason("Device not found"));
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Device not found or removed"));
             return;
         }
         

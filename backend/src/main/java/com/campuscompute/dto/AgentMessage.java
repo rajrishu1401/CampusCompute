@@ -45,6 +45,7 @@ public class AgentMessage {
         TERMINAL_DETACH,        // Detach from container terminal
         TERMINAL_INPUT,         // Input to container terminal
         TERMINAL_RESIZE,        // Resize terminal dimensions
+        STOP_AGENT,             // Request for agent to stop / deregister itself
         
         // Bidirectional
         PING,                   // Keepalive ping
@@ -147,6 +148,20 @@ public class AgentMessage {
             null,
             LocalDateTime.now(),
             null,
+            null
+        );
+    }
+
+    /**
+     * Create STOP_AGENT message
+     */
+    public static AgentMessage stopAgent(Long deviceId, String reason) {
+        return new AgentMessage(
+            MessageType.STOP_AGENT,
+            null,
+            deviceId,
+            LocalDateTime.now(),
+            Map.of("reason", reason != null ? reason : "Device deleted by administrator"),
             null
         );
     }

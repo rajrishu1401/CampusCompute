@@ -26,6 +26,7 @@ import java.util.Map;
 public class OrganizationController {
 
     private final OrganizationService organizationService;
+    private final com.campuscompute.service.ContainerService containerService;
 
     /**
      * POST /api/organizations/register
@@ -302,6 +303,135 @@ public class OrganizationController {
             log.error("Error fetching students: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("Failed to fetch students"));
+        }
+    }
+
+    /**
+     * DELETE /api/organizations/devices/{deviceId}
+     * Delete an organization device (ORG_ADMIN only)
+     */
+    @DeleteMapping("/devices/{deviceId}")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteOrganizationDevice(
+        HttpServletRequest request,
+        @PathVariable Long deviceId
+    ) {
+        try {
+            Long orgId = (Long) request.getAttribute("organizationId");
+
+            if (orgId == null) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("No organization associated with user"));
+            }
+
+            organizationService.deleteOrganizationDevice(orgId, deviceId);
+
+            return ResponseEntity.ok(
+                ApiResponse.success("Device deleted successfully", null)
+            );
+
+        } catch (com.campuscompute.exception.ResourceNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error deleting device: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("Failed to delete device: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * GET /api/organizations/containers
+     * Get all containers in the organization (ORG_ADMIN only)
+     */
+    @GetMapping("/containers")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.List<com.campuscompute.entity.Container>>> getOrganizationContainers(
+        HttpServletRequest request
+    ) {
+        try {
+            Long orgId = (Long) request.getAttribute("organizationId");
+            if (orgId == null) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("No organization associated with user"));
+            }
+
+            java.util.List<com.campuscompute.entity.Container> containers = organizationService.getOrganizationContainers(orgId);
+            return ResponseEntity.ok(ApiResponse.success("Containers retrieved successfully", containers));
+        } catch (Exception e) {
+            log.error("Error fetching organization containers: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("Failed to fetch containers: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * POST /api/organizations/containers/{id}/stop
+     * Stop a container in the organization (ORG_ADMIN only)
+     */
+    @PostMapping("/containers/{id}/stop")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<com.campuscompute.entity.Container>> stopOrganizationContainer(
+        @PathVariable Long id,
+        HttpServletRequest request
+    ) {
+        try {
+            Long orgId = (Long) request.getAttribute("organizationId");
+            com.campuscompute.entity.Container container = containerService.getContainerById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found: " + id));
+
+            if (container.getUser() == null || container.getUser().getOrganization() == null 
+                || !orgId.equals(container.getUser().getOrganization().getId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("Container does not belong to your organization"));
+            }
+
+            com.campuscompute.entity.Container stopped = containerService.stopContainer(id);
+            return ResponseEntity.ok(ApiResponse.success("Container stopped successfully", stopped));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error stopping container {}: {}", id, e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("Failed to stop container: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * DELETE /api/organizations/containers/{id}
+     * Delete a container in the organization (ORG_ADMIN only)
+     */
+    @DeleteMapping("/containers/{id}")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteOrganizationContainer(
+        @PathVariable Long id,
+        HttpServletRequest request
+    ) {
+        try {
+            Long orgId = (Long) request.getAttribute("organizationId");
+            com.campuscompute.entity.Container container = containerService.getContainerById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found: " + id));
+
+            if (container.getUser() == null || container.getUser().getOrganization() == null 
+                || !orgId.equals(container.getUser().getOrganization().getId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("Container does not belong to your organization"));
+            }
+
+            containerService.deleteContainer(id);
+            return ResponseEntity.ok(ApiResponse.success("Container deleted successfully", null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error deleting container {}: {}", id, e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("Failed to delete container: " + e.getMessage()));
         }
     }
 }

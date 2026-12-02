@@ -83,7 +83,8 @@ class CampusComputeAgent:
             device_id=device_id,
             message_handler=self._handle_broker_message,
             enrollment_token=enrollment_token,
-            organization_id=organization_id
+            organization_id=organization_id,
+            on_deregistered=self._on_device_removed
         )
         
         # Start background tasks
@@ -188,6 +189,22 @@ class CampusComputeAgent:
                 logger.debug("Received ACK from broker")
                 return None
             
+            elif message_type == 'STOP_AGENT':
+                reason = payload.get('reason', 'Device deleted from broker by administrator') if payload else 'Device deleted from broker'
+                logger.warning("====================================================")
+                logger.warning(f"⚠️ Received STOP_AGENT from broker: {reason}")
+                logger.warning("This machine has been removed from the CampusCompute platform.")
+                logger.warning("Shutting down agent daemon...")
+                logger.warning("====================================================")
+                self.running = False
+                if self.ws_client:
+                    self.ws_client.running = False
+                asyncio.create_task(self._shutdown_agent(reason=reason))
+                return {
+                    'type': 'ACK',
+                    'payload': {'message': 'Agent shutting down'}
+                }
+            
             elif message_type == 'ERROR':
                 # Handle ERROR messages from broker (don't send ERROR back)
                 if payload:
@@ -231,6 +248,43 @@ class CampusComputeAgent:
             await self.ws_client.disconnect()
         
         logger.info("Agent stopped")
+
+    async def _on_device_removed(self, reason: str = "Device deleted from broker"):
+        """Called when broker disconnects with device removal / deregistration notice"""
+        logger.warning("====================================================")
+        logger.warning(f"🛑 Device removed from CampusCompute: {reason}")
+        logger.warning("Shutting down CampusCompute Agent daemon...")
+        logger.warning("====================================================")
+        await self._shutdown_agent(reason=reason)
+
+    async def _shutdown_agent(self, reason: str = "Broker command"):
+        """Cleanly shut down the agent process after receiving stop command from broker"""
+        import os
+        try:
+            logger.info("Stopping agent background tasks...")
+            self.running = False
+            if self.ws_client:
+                self.ws_client.running = False
+
+            # Cancel background tasks immediately
+            for task in [self.heartbeat_task, self.metrics_task, self.container_check_task]:
+                if task and not task.done():
+                    task.cancel()
+            
+            # Close terminal sessions if any
+            if hasattr(self, 'terminal_manager') and self.terminal_manager:
+                try:
+                    self.terminal_manager.cleanup()
+                except Exception:
+                    pass
+
+            if self.ws_client:
+                await self.ws_client.disconnect()
+        except Exception as e:
+            logger.error(f"Error during agent shutdown: {e}")
+        finally:
+            logger.warning(f"CampusCompute Agent stopped cleanly ({reason}). Exiting process.")
+            os._exit(0)
     
     async def _heartbeat_loop(self):
         """Send heartbeat to broker periodically"""

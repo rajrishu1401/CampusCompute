@@ -39,7 +39,10 @@ function Terminal() {
 
     // Connect to WebSocket
     const token = localStorage.getItem('token');
-    const wsUrl = `ws://localhost:8081/ws/terminal/${containerId}?token=${token}`;
+    const explicitWsUrl = import.meta.env.VITE_WS_URL?.replace(/\/+$/, '');
+    const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
+    const wsBase = explicitWsUrl || (apiUrl ? apiUrl.replace(/^http/, 'ws') : 'ws://localhost:8081');
+    const wsUrl = `${wsBase}/ws/terminal/${containerId}?token=${token}`;
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {

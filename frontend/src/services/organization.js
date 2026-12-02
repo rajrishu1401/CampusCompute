@@ -25,6 +25,12 @@ export const organizationService = {
     return response.data;
   },
 
+  // Delete device
+  deleteDevice: async (deviceId) => {
+    const response = await api.delete(`/organizations/devices/${deviceId}`);
+    return response.data;
+  },
+
   // Generate device enrollment token
   generateEnrollmentToken: async () => {
     const response = await api.post('/organizations/devices/token');
@@ -40,6 +46,24 @@ export const organizationService = {
   // Upload students CSV
   uploadStudents: async (csvData) => {
     const response = await api.post('/organizations/students/upload', csvData);
+    return response.data;
+  },
+
+  // Get all containers in organization
+  getContainers: async () => {
+    const response = await api.get('/organizations/containers');
+    return response.data;
+  },
+
+  // Stop container in organization
+  stopContainer: async (containerId) => {
+    const response = await api.post(`/organizations/containers/${containerId}/stop`);
+    return response.data;
+  },
+
+  // Delete container in organization
+  deleteContainer: async (containerId) => {
+    const response = await api.delete(`/organizations/containers/${containerId}`);
     return response.data;
   },
 };

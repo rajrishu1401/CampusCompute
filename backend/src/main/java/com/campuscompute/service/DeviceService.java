@@ -372,11 +372,14 @@ public class DeviceService {
     public void deleteDevice(Long deviceId) {
         log.info("Deleting device ID: {}", deviceId);
         
-        if (!deviceRepository.existsById(deviceId)) {
-            throw new IllegalArgumentException("Device not found: " + deviceId);
-        }
+        Device device = deviceRepository.findById(deviceId)
+            .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
         
-        deviceRepository.deleteById(deviceId);
+        if (device.getOrganization() != null) {
+            organizationService.deleteOrganizationDevice(device.getOrganization().getId(), deviceId);
+        } else {
+            deviceRepository.deleteById(deviceId);
+        }
     }
 
     /**

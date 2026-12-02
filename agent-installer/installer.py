@@ -31,15 +31,15 @@ class SingleInstance:
 
 class AgentInstaller:
     def __init__(self):
-        # Check for single instance - DISABLED FOR TESTING
-        # self.single_instance = SingleInstance("CampusComputeAgentInstaller_Mutex")
-        # if self.single_instance.is_already_running():
-        #     messagebox.showerror(
-        #         "Already Running",
-        #         "CampusCompute Agent Installer is already running.\n\n"
-        #         "Please close the existing installer window first."
-        #     )
-        #     sys.exit(1)
+        # Check for single instance
+        self.single_instance = SingleInstance("CampusComputeAgentInstaller_Mutex")
+        if self.single_instance.is_already_running():
+            messagebox.showerror(
+                "Already Running",
+                "CampusCompute Agent Installer is already running.\n\n"
+                "Please close the existing installer window first."
+            )
+            sys.exit(0)
         
         self.root = tk.Tk()
         self.root.title("CampusCompute Agent Installer")
@@ -237,19 +237,98 @@ class AgentInstaller:
         except FileNotFoundError:
             return False
             
+    def get_python_exe(self):
+        """Find the real system python.exe (never use sys.executable when running from frozen PyInstaller exe)"""
+        # 1. If not running as a compiled exe, sys.executable is the Python interpreter
+        if not getattr(sys, 'frozen', False):
+            return sys.executable
+
+        # 2. Check 'py' launcher
+        py_path = shutil.which("py")
+        if py_path:
+            try:
+                res = subprocess.run([py_path, "-c", "import sys; print(sys.executable)"],
+                                     capture_output=True, text=True, timeout=5)
+                if res.returncode == 0 and res.stdout.strip() and Path(res.stdout.strip()).exists():
+                    return res.stdout.strip()
+            except Exception:
+                pass
+
+        # 3. Check 'python' in PATH (skip WindowsApps stub if broken)
+        python_path = shutil.which("python")
+        if python_path and "WindowsApps" not in python_path:
+            try:
+                res = subprocess.run([python_path, "-c", "import sys; print(sys.executable)"],
+                                     capture_output=True, text=True, timeout=5)
+                if res.returncode == 0 and res.stdout.strip() and Path(res.stdout.strip()).exists():
+                    return res.stdout.strip()
+            except Exception:
+                pass
+
+        # 4. Check standard installation directories
+        candidate_paths = [
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python313" / "python.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python312" / "python.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python311" / "python.exe",
+            Path(os.environ.get("ProgramFiles", "")) / "Python313" / "python.exe",
+            Path(os.environ.get("ProgramFiles", "")) / "Python312" / "python.exe",
+            Path(os.environ.get("ProgramFiles", "")) / "Python311" / "python.exe",
+            Path("C:/Python313/python.exe"),
+            Path("C:/Python312/python.exe"),
+            Path("C:/Python311/python.exe"),
+        ]
+        for p in candidate_paths:
+            if p.exists():
+                return str(p)
+
+        # 5. Check Windows Registry (HKLM and HKCU)
+        for root_key in [winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER]:
+            for subkey in [r"SOFTWARE\Python\PythonCore", r"SOFTWARE\WOW6432Node\Python\PythonCore"]:
+                try:
+                    with winreg.OpenKey(root_key, subkey) as key:
+                        for i in range(winreg.QueryInfoKey(key)[0]):
+                            version_str = winreg.EnumKey(key, i)
+                            try:
+                                with winreg.OpenKey(key, rf"{version_str}\InstallPath") as path_key:
+                                    install_path = winreg.QueryValue(path_key, "")
+                                    exe = Path(install_path) / "python.exe"
+                                    if exe.exists():
+                                        return str(exe)
+                            except Exception:
+                                continue
+                except Exception:
+                    continue
+
+        return "python"
+
     def check_python(self):
-        """Check if Python is installed"""
-        # Try multiple Python commands
-        for cmd in ["py", "python", "python3"]:
+        """Check if Python is installed and working"""
+        python_exe = self.get_python_exe()
+        if python_exe and python_exe != "python":
+            try:
+                result = subprocess.run(
+                    [python_exe, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5
+                )
+                if result.returncode == 0:
+                    return True
+            except Exception:
+                pass
+
+        # Try py launcher or python in PATH
+        for cmd in ["py", "python"]:
             try:
                 result = subprocess.run(
                     [cmd, "--version"],
                     capture_output=True,
-                    text=True
+                    text=True,
+                    timeout=5
                 )
                 if result.returncode == 0:
                     return True
-            except FileNotFoundError:
+            except Exception:
                 continue
         return False
             
@@ -547,11 +626,18 @@ monitoring:
         self.update_status("Installing dependencies...", 60)
         
         requirements_file = self.install_dir / "agent" / "requirements.txt"
+        python_exe = self.get_python_exe()
         
-        # Try different Python commands
-        python_commands = ["py", "python", sys.executable]
+        # Try python_exe first, then py, then python
+        commands_to_try = [python_exe]
+        py_which = shutil.which("py")
+        if py_which and py_which not in commands_to_try:
+            commands_to_try.append(py_which)
+        python_which = shutil.which("python")
+        if python_which and python_which not in commands_to_try:
+            commands_to_try.append(python_which)
         
-        for python_cmd in python_commands:
+        for python_cmd in commands_to_try:
             try:
                 result = subprocess.run(
                     [
@@ -560,21 +646,22 @@ monitoring:
                     ],
                     check=True,
                     capture_output=True,
-                    text=True
+                    text=True,
+                    timeout=300
                 )
                 # Success!
                 return True
-            except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            except (subprocess.CalledProcessError, FileNotFoundError, subprocess.TimeoutExpired) as e:
                 # Try next command
                 continue
         
         # All attempts failed - offer manual installation
         response = messagebox.askyesno(
             "Dependency Installation",
-            "Automatic dependency installation failed.\n\n"
+            "Automatic dependency installation encountered an issue.\n\n"
             "Would you like to continue anyway?\n\n"
             "You can manually install dependencies later by running:\n"
-            f"pip install -r {requirements_file}\n\n"
+            f"pip install -r \"{requirements_file}\"\n\n"
             "Click YES to continue, NO to cancel installation."
         )
         
@@ -588,34 +675,52 @@ monitoring:
         programdata_dir = Path("C:/ProgramData/CampusCompute/logs")
         programdata_dir.mkdir(parents=True, exist_ok=True)
         
-        # Try to install pywin32 first
+        python_exe = self.get_python_exe()
+        
+        # Check if pywin32 is already installed
+        has_pywin32 = False
         try:
-            self.update_status("Installing service dependencies...", 72)
-            result = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "pywin32"],
+            check_res = subprocess.run(
+                [python_exe, "-c", "import win32serviceutil, win32service"],
                 capture_output=True,
                 text=True,
-                timeout=60
+                timeout=10
             )
-            
-            if result.returncode != 0:
-                log_error = result.stderr if result.stderr else result.stdout
-                raise Exception(f"Failed to install pywin32: {log_error}")
+            has_pywin32 = (check_res.returncode == 0)
+        except Exception:
+            has_pywin32 = False
+        
+        # Try to install pywin32 if not already installed
+        if not has_pywin32:
+            try:
+                self.update_status("Installing service dependencies (pywin32)...", 72)
+                result = subprocess.run(
+                    [python_exe, "-m", "pip", "install", "pywin32"],
+                    capture_output=True,
+                    text=True,
+                    timeout=120
+                )
                 
-        except subprocess.TimeoutExpired:
-            raise Exception("Timeout while installing pywin32")
-        except Exception as e:
-            messagebox.showwarning(
-                "Service Dependency Failed",
-                f"Failed to install service dependencies: {e}\n\n"
-                "The agent was installed but the Windows service could not be created.\n"
-                "You can start the agent manually by running:\n"
-                f"python \"{self.install_dir / 'agent' / 'src' / 'main.py'}\""
-            )
-            return False
+                if result.returncode != 0:
+                    log_error = result.stderr if result.stderr else result.stdout
+                    raise Exception(f"Failed to install pywin32: {log_error}")
+                    
+            except subprocess.TimeoutExpired:
+                raise Exception("Timeout while installing pywin32")
+            except Exception as e:
+                messagebox.showwarning(
+                    "Service Dependency Notice",
+                    f"Could not install pywin32: {e}\n\n"
+                    "The agent was installed but the Windows service could not be registered.\n"
+                    "You can start the agent manually by running:\n"
+                    f"\"{python_exe}\" \"{self.install_dir / 'agent' / 'src' / 'main.py'}\""
+                )
+                return False
         
         # Create service wrapper script
         service_script = self.install_dir / "service_wrapper.py"
+        escaped_python_exe = str(python_exe).replace('\\', '\\\\')
+        escaped_agent_dir = str(self.install_dir / 'agent').replace('\\', '\\\\')
         
         service_code = f"""import win32serviceutil
 import win32service
@@ -649,11 +754,11 @@ class CampusComputeAgent(win32serviceutil.ServiceFramework):
         )
         
         # Set working directory to agent folder
-        os.chdir(r"{str(self.install_dir / 'agent')}")
+        os.chdir(r"{escaped_agent_dir}")
         
         # Start agent process
         self.process = subprocess.Popen([
-            sys.executable,
+            r"{escaped_python_exe}",
             "src/main.py"
         ])
         
@@ -665,11 +770,18 @@ if __name__ == '__main__':
         
         service_script.write_text(service_code)
         
+        # Clean up any existing service before installing
+        try:
+            subprocess.run(["sc", "stop", "CampusComputeAgent"], capture_output=True, timeout=10)
+            subprocess.run(["sc", "delete", "CampusComputeAgent"], capture_output=True, timeout=10)
+        except Exception:
+            pass
+        
         try:
             # Install service
             self.update_status("Registering Windows service...", 75)
             result = subprocess.run(
-                [sys.executable, str(service_script), "install"],
+                [python_exe, str(service_script), "install"],
                 capture_output=True,
                 text=True,
                 timeout=30
@@ -690,20 +802,19 @@ if __name__ == '__main__':
             # Start service
             self.update_status("Starting CampusCompute Agent service...", 85)
             result = subprocess.run(
-                [sys.executable, str(service_script), "start"],
+                [python_exe, str(service_script), "start"],
                 capture_output=True,
                 text=True,
                 timeout=30
             )
             
             if result.returncode != 0:
-                # Service might already be running or needs manual start
                 log_error = result.stderr if result.stderr else result.stdout
                 messagebox.showinfo(
                     "Service Start",
-                    f"Service installed but failed to start automatically.\n\n"
+                    f"Service installed but could not start automatically.\n\n"
                     f"You can start it manually from Services (services.msc)\n"
-                    f"or run: python \"{self.install_dir / 'agent' / 'src' / 'main.py'}\"\n\n"
+                    f"or run: \"{python_exe}\" \"{self.install_dir / 'agent' / 'src' / 'main.py'}\"\n\n"
                     f"Details: {log_error[:200]}"
                 )
                 return True  # Still consider installation successful
@@ -716,11 +827,11 @@ if __name__ == '__main__':
             return False
         except Exception as e:
             messagebox.showwarning(
-                "Service Creation Failed",
-                f"Failed to create Windows service: {e}\n\n"
-                "The agent was installed successfully but needs to be started manually.\n\n"
-                "You can run it with:\n"
-                f"python \"{self.install_dir / 'agent' / 'src' / 'main.py'}\""
+                "Service Creation Notice",
+                f"Notice while registering Windows service: {e}\n\n"
+                "The agent files were installed successfully.\n\n"
+                "You can run the agent directly with:\n"
+                f"\"{python_exe}\" \"{self.install_dir / 'agent' / 'src' / 'main.py'}\""
             )
             return False
             
@@ -730,6 +841,7 @@ if __name__ == '__main__':
         """Start agent directly without service (fallback option)"""
         try:
             agent_main = self.install_dir / "agent" / "src" / "main.py"
+            python_exe = self.get_python_exe()
             
             # Change to agent directory
             os.chdir(self.install_dir / "agent")
@@ -740,7 +852,7 @@ if __name__ == '__main__':
             startupinfo.wShowWindow = subprocess.SW_HIDE
             
             subprocess.Popen(
-                [sys.executable, str(agent_main)],
+                [python_exe, str(agent_main)],
                 cwd=str(self.install_dir / "agent"),
                 startupinfo=startupinfo,
                 creationflags=subprocess.CREATE_NEW_CONSOLE | subprocess.DETACHED_PROCESS
@@ -748,6 +860,8 @@ if __name__ == '__main__':
             
             return True
         except Exception as e:
+            messagebox.showerror("Start Failed", f"Failed to start agent: {e}")
+            return False
             messagebox.showerror("Start Failed", f"Failed to start agent: {e}")
             return False
         
@@ -910,7 +1024,8 @@ if __name__ == '__main__':
                 f"C:\\ProgramData\\CampusCompute\\logs\\agent.log"
             )
             
-            self.root.quit()
+            self.root.destroy()
+            os._exit(0)
             
         except Exception as e:
             messagebox.showerror(

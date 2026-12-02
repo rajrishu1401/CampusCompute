@@ -3,15 +3,15 @@ spring:
     name: campuscompute-backend
   
   datasource:
-    url: jdbc:postgresql://localhost:5432/campuscompute
-    username: campuscompute
-    password: campuscompute123
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/campuscompute}
+    username: ${DB_USERNAME:campuscompute}
+    password: ${DB_PASSWORD:campuscompute123}
     driver-class-name: org.postgresql.Driver
   
   jpa:
     hibernate:
       ddl-auto: update  # Creates/updates tables automatically
-    show-sql: true
+    show-sql: ${JPA_SHOW_SQL:true}
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
@@ -24,8 +24,11 @@ spring:
   
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
       timeout: 60000ms
   
   servlet:
@@ -34,7 +37,7 @@ spring:
       max-request-size: 100MB
 
 server:
-  port: 8081
+  port: ${PORT:8081}
   error:
     include-message: always
     include-binding-errors: always
@@ -82,6 +85,7 @@ logging:
 app:
   backend-url: ${BACKEND_URL:http://localhost:8081}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  installer-download-url: ${INSTALLER_DOWNLOAD_URL:}
   
   # Organization settings
   organization:

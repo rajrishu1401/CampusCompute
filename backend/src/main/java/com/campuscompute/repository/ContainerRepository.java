@@ -187,6 +187,12 @@ public interface ContainerRepository extends JpaRepository<Container, Long> {
     List<Container> findByOrganizationId(@Param("organizationId") Long organizationId);
 
     /**
+     * Find containers by organization with eagerly loaded relationships
+     */
+    @Query("SELECT c FROM Container c LEFT JOIN FETCH c.device LEFT JOIN FETCH c.user u LEFT JOIN FETCH u.organization WHERE c.user.organization.id = :organizationId ORDER BY c.createdAt DESC")
+    List<Container> findByOrganizationIdWithDetails(@Param("organizationId") Long organizationId);
+
+    /**
      * Find containers by organization and status
      */
     @Query("SELECT c FROM Container c WHERE " +

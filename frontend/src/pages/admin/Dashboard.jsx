@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Grid,
@@ -19,6 +20,7 @@ import AdminLayout from '../../components/AdminLayout';
 import { organizationService } from '../../services/organization';
 
 function Dashboard() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -42,8 +44,12 @@ function Dashboard() {
     }
   };
 
-  const StatCard = ({ title, value, subtitle, icon, color }) => (
-    <Card elevation={2}>
+  const StatCard = ({ title, value, subtitle, icon, color, onClick }) => (
+    <Card 
+      elevation={2}
+      onClick={onClick}
+      sx={onClick ? { cursor: 'pointer', transition: 'all 0.2s', '&:hover': { transform: 'translateY(-3px)', boxShadow: 4 } } : {}}
+    >
       <CardContent>
         <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
           <Box
@@ -107,6 +113,7 @@ function Dashboard() {
             subtitle={`${stats?.devices?.offline || 0} offline, ${stats?.devices?.busy || 0} busy`}
             icon={<Computer color="primary" />}
             color="primary"
+            onClick={() => navigate('/admin/devices')}
           />
         </Grid>
 
@@ -118,6 +125,7 @@ function Dashboard() {
             subtitle={`${stats?.students?.pending || 0} pending approval`}
             icon={<People color="success" />}
             color="success"
+            onClick={() => navigate('/admin/students')}
           />
         </Grid>
 
@@ -129,6 +137,7 @@ function Dashboard() {
             subtitle={`${stats?.containers?.total || 0} total containers`}
             icon={<CloudQueue color="info" />}
             color="info"
+            onClick={() => navigate('/admin/containers')}
           />
         </Grid>
 

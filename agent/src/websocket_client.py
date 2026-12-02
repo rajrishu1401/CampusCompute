@@ -17,7 +17,8 @@ class BrokerWebSocketClient:
     """WebSocket client for broker communication"""
     
     def __init__(self, broker_url: str, device_id, message_handler: Callable, 
-                 enrollment_token: Optional[str] = None, organization_id: Optional[int] = None):
+                 enrollment_token: Optional[str] = None, organization_id: Optional[int] = None,
+                 on_deregistered: Optional[Callable] = None):
         """
         Initialize WebSocket client
         
@@ -27,17 +28,57 @@ class BrokerWebSocketClient:
             message_handler: Async function to handle incoming messages
             enrollment_token: Optional enrollment token for first-time registration
             organization_id: Optional organization ID
+            on_deregistered: Optional callback (async or sync) called when broker permanently removes/rejects device
         """
         self.broker_url = broker_url
         self.device_id = device_id  # Can be string initially, will become int after enrollment
         self.message_handler = message_handler
         self.enrollment_token = enrollment_token
         self.organization_id = organization_id
+        self.on_deregistered = on_deregistered
         self.websocket: Optional[websockets.WebSocketClientProtocol] = None
         self.connected = False
         self.enrolled = False  # Track if device is enrolled
         self.reconnect_interval = 5  # seconds
         self.running = False
+    
+    @staticmethod
+    def is_deregistration(code: Optional[int], reason: Optional[str]) -> bool:
+        """Check if close code or reason indicates device was deleted, not found, or unauthorized"""
+        if not reason and not code:
+            return False
+        
+        reason_lower = (reason or "").lower()
+        fatal_keywords = [
+            "device removed",
+            "device not found",
+            "not registered",
+            "invalid enrollment token",
+            "organization mismatch",
+            "device deleted",
+            "deregistered"
+        ]
+        
+        if any(keyword in reason_lower for keyword in fatal_keywords):
+            return True
+            
+        if code == 1008 and any(k in reason_lower for k in ["device", "token", "org", "unauthorized", "removed"]):
+            return True
+            
+        return False
+
+    async def _trigger_deregistered(self, reason: str):
+        """Handle fatal deregistration event from broker"""
+        self.running = False
+        self.connected = False
+        if self.on_deregistered:
+            try:
+                if asyncio.iscoroutinefunction(self.on_deregistered):
+                    await self.on_deregistered(reason)
+                else:
+                    self.on_deregistered(reason)
+            except Exception as e:
+                logger.error(f"Error in on_deregistered callback: {e}")
     
     async def connect(self):
         """Connect to broker WebSocket"""
@@ -79,9 +120,14 @@ class BrokerWebSocketClient:
                     await self._receive_loop()
                     
             except ConnectionClosed as e:
-                logger.warning(f"Connection closed: {e}")
+                logger.warning(f"Connection closed: code={e.code}, reason={e.reason}")
                 self.connected = False
                 self.websocket = None
+                
+                if self.is_deregistration(e.code, e.reason) or self.is_deregistration(None, str(e)):
+                    logger.warning(f"🛑 Device removed or not found on broker ({e.reason or e}). Terminating reconnection.")
+                    await self._trigger_deregistered(e.reason or str(e))
+                    break
                 
             except WebSocketException as e:
                 logger.error(f"WebSocket error: {e}")
@@ -146,8 +192,20 @@ class BrokerWebSocketClient:
             logger.debug(f"Sent {message_type} message to broker")
             return True
             
+        except ConnectionClosed as e:
+            logger.warning(f"Failed to send {message_type}: connection closed (code={e.code}, reason={e.reason})")
+            self.connected = False
+            self.websocket = None
+            if self.is_deregistration(e.code, e.reason) or self.is_deregistration(None, str(e)):
+                logger.warning(f"🛑 Device removed or deregistered during send ({e.reason or e}). Terminating client.")
+                await self._trigger_deregistered(e.reason or str(e))
+            return False
         except Exception as e:
+            err_str = str(e)
             logger.error(f"Failed to send message: {e}")
+            if self.is_deregistration(None, err_str):
+                logger.warning(f"🛑 Device removed or deregistered during send: {err_str}")
+                await self._trigger_deregistered(err_str)
             return False
     
     async def _receive_loop(self):
@@ -167,9 +225,12 @@ class BrokerWebSocketClient:
                 except Exception as e:
                     logger.error(f"Error handling message: {e}")
                     
-        except ConnectionClosed:
-            logger.info("Connection closed by broker")
+        except ConnectionClosed as e:
+            logger.info(f"Connection closed by broker: code={e.code}, reason={e.reason}")
             self.connected = False
+            if self.is_deregistration(e.code, e.reason) or self.is_deregistration(None, str(e)):
+                logger.warning(f"🛑 Device removed or deregistered in receive loop ({e.reason or e}). Stopping agent.")
+                await self._trigger_deregistered(e.reason or str(e))
             
         except Exception as e:
             logger.error(f"Receive loop error: {e}")

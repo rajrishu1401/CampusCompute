@@ -63,6 +63,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
+            .cors(org.springframework.security.config.Customizer.withDefaults())
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -77,8 +78,8 @@ public class SecurityConfig {
                 // WebSocket endpoints (for agent connections)
                 .requestMatchers("/ws/**").permitAll()
                 
-                // Admin-only endpoints
-                .requestMatchers("/api/devices/**").hasRole("ADMIN")
+                // Admin endpoints
+                .requestMatchers("/api/devices/**").hasAnyRole("ADMIN", "ORG_ADMIN", "ROOT")
                 
                 // Authenticated endpoints
                 .requestMatchers("/api/containers/**").authenticated()

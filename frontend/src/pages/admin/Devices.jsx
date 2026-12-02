@@ -18,8 +18,10 @@ import {
   DialogContent,
   DialogActions,
   TextField,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
-import { Add, ContentCopy, Download } from '@mui/icons-material';
+import { Add, ContentCopy, Download, Delete } from '@mui/icons-material';
 import AdminLayout from '../../components/AdminLayout';
 import { organizationService } from '../../services/organization';
 
@@ -29,6 +31,10 @@ function Devices() {
   const [error, setError] = useState('');
   const [tokenDialog, setTokenDialog] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [deleteDialog, setDeleteDialog] = useState(false);
+  const [deviceToDelete, setDeviceToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     fetchDevices();
@@ -62,6 +68,35 @@ function Devices() {
     }
   };
 
+  const handleDeleteClick = (device) => {
+    setDeviceToDelete(device);
+    setDeleteDialog(true);
+    setError('');
+    setSuccess('');
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deviceToDelete) return;
+    setDeleting(true);
+    setError('');
+    setSuccess('');
+    try {
+      const response = await organizationService.deleteDevice(deviceToDelete.id);
+      if (response.success) {
+        setSuccess(`Device "${deviceToDelete.hostname}" was removed successfully.`);
+        setDeleteDialog(false);
+        setDeviceToDelete(null);
+        fetchDevices();
+      } else {
+        setError(response.message || 'Failed to delete device');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete device');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleCopyToken = () => {
     const tokenString = typeof enrollmentToken === 'string' 
       ? enrollmentToken 
@@ -77,7 +112,8 @@ function Devices() {
 
   const handleDownloadInstaller = () => {
     // Download the installer from backend
-    const downloadUrl = '/api/installer/download';
+    const apiOrigin = import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || '';
+    const downloadUrl = `${apiOrigin}/api/installer/download`;
     const link = document.createElement('a');
     link.href = downloadUrl;
     link.download = 'CampusCompute-Agent-Installer.exe';
@@ -150,6 +186,7 @@ function Devices() {
       </Box>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {success && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess('')}>{success}</Alert>}
 
       <TableContainer component={Paper}>
         <Table>
@@ -162,45 +199,70 @@ function Devices() {
               <TableCell><strong>Disk</strong></TableCell>
               <TableCell><strong>Containers</strong></TableCell>
               <TableCell><strong>Last Heartbeat</strong></TableCell>
+              <TableCell align="center"><strong>Actions</strong></TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {devices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} align="center">
+                <TableCell colSpan={8} align="center">
                   <Typography variant="body2" color="text.secondary">
                     No devices found. Click "Add Device" to get started.
                   </Typography>
                 </TableCell>
               </TableRow>
             ) : (
-              devices.map((device) => (
-                <TableRow key={device.id}>
-                  <TableCell>{device.hostname}</TableCell>
-                  <TableCell>
-                    <Chip
-                      label={device.status}
-                      color={getStatusColor(device.status)}
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {device.availableCpuCores}/{device.totalCpuCores} cores
-                  </TableCell>
-                  <TableCell>
-                    {device.availableRamGb}/{device.totalRamGb} GB
-                  </TableCell>
-                  <TableCell>
-                    {device.diskUsagePercent?.toFixed(1)}%
-                  </TableCell>
-                  <TableCell>{device.activeContainers}</TableCell>
-                  <TableCell>
-                    {device.lastHeartbeat
-                      ? new Date(device.lastHeartbeat).toLocaleString()
-                      : 'Never'}
-                  </TableCell>
-                </TableRow>
-              ))
+              devices.map((device) => {
+                const totalRam = device.totalRamBytes 
+                  ? (device.totalRamBytes / (1024 * 1024 * 1024)).toFixed(1) 
+                  : (device.totalRamGb != null ? `${device.totalRamGb}` : '-');
+                const availRam = device.availableRamBytes 
+                  ? (device.availableRamBytes / (1024 * 1024 * 1024)).toFixed(1) 
+                  : (device.availableRamGb != null ? `${device.availableRamGb}` : '-');
+                const diskUsage = device.totalDiskBytes && device.totalDiskBytes > 0
+                  ? (((device.usedDiskBytes || 0) / device.totalDiskBytes) * 100).toFixed(1)
+                  : (device.diskUsagePercent != null ? device.diskUsagePercent.toFixed(1) : '0.0');
+
+                return (
+                  <TableRow key={device.id} hover>
+                    <TableCell sx={{ fontWeight: 'medium' }}>{device.hostname}</TableCell>
+                    <TableCell>
+                      <Chip
+                        label={device.status}
+                        color={getStatusColor(device.status)}
+                        size="small"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {device.availableCpuCores != null ? device.availableCpuCores : device.totalCpuCores}/{device.totalCpuCores} cores
+                    </TableCell>
+                    <TableCell>
+                      {availRam}/{totalRam} GB
+                    </TableCell>
+                    <TableCell>
+                      {diskUsage}%
+                    </TableCell>
+                    <TableCell>{device.activeContainers != null ? device.activeContainers : 0}</TableCell>
+                    <TableCell>
+                      {device.lastHeartbeat
+                        ? new Date(device.lastHeartbeat).toLocaleString()
+                        : 'Never'}
+                    </TableCell>
+                    <TableCell align="center">
+                      <Tooltip title="Delete Machine">
+                        <IconButton
+                          color="error"
+                          size="small"
+                          onClick={() => handleDeleteClick(device)}
+                          disabled={deleting && deviceToDelete?.id === device.id}
+                        >
+                          <Delete fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -286,7 +348,7 @@ function Devices() {
             <Typography variant="body2" component="pre" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'pre-wrap' }}>
 {`1. Edit agent/config.yaml:
    broker:
-     url: "${enrollmentToken?.backendUrl || 'ws://localhost:8081'}/ws/agent"
+     url: "${(enrollmentToken?.backendUrl || 'ws://localhost:8081').replace(/^http/, 'ws').replace(/\/+$/, '')}/ws/agent"
      enrollment_token: "${typeof enrollmentToken === 'string' ? enrollmentToken : enrollmentToken?.token || ''}"
      organization_id: ${enrollmentToken?.organizationId || ''}
 
@@ -300,6 +362,46 @@ function Devices() {
             Download Installer
           </Button>
           <Button onClick={() => setTokenDialog(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={deleteDialog}
+        onClose={() => !deleting && setDeleteDialog(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 'bold', color: 'error.main' }}>
+          Delete Device
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body1" sx={{ mb: 1 }}>
+            Are you sure you want to remove <strong>{deviceToDelete?.hostname}</strong> from your organization?
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            This will permanently remove the device from the compute pool.
+          </Typography>
+          {deviceToDelete?.activeContainers > 0 && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              This machine currently has {deviceToDelete.activeContainers} active container(s). 
+              Please stop or delete them before removing this device.
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0 }}>
+          <Button onClick={() => setDeleteDialog(false)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleConfirmDelete}
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            startIcon={deleting ? <CircularProgress size={18} color="inherit" /> : <Delete />}
+          >
+            {deleting ? 'Deleting...' : 'Delete Device'}
+          </Button>
         </DialogActions>
       </Dialog>
     </AdminLayout>
