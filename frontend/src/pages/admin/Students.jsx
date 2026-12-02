@@ -32,6 +32,7 @@ function Students() {
   const [uploading, setUploading] = useState(false);
   const [passwordDialog, setPasswordDialog] = useState(false);
   const [createdStudentsWithPasswords, setCreatedStudentsWithPasswords] = useState([]);
+  const [skippedReasons, setSkippedReasons] = useState([]);
 
   useEffect(() => {
     fetchStudents();
@@ -55,21 +56,45 @@ function Students() {
   const handleUploadStudents = async () => {
     setUploading(true);
     setError('');
+    setSkippedReasons([]);
     try {
-      const students = csvData.split('\n').map(line => {
-        const [studentId, email, fullName] = line.split(',').map(s => s.trim());
-        return { studentId, email, fullName };
-      }).filter(s => s.studentId && s.email);
+      const students = csvData
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0 && !line.toLowerCase().startsWith('student_id'))
+        .map(line => {
+          const parts = line.split(',').map(s => s.trim());
+          const [studentId, email, fullName] = parts;
+          return { studentId, email, fullName: fullName || studentId };
+        })
+        .filter(s => s.studentId && s.email);
+
+      if (students.length === 0) {
+        setError('No valid student rows found. Format: student_id, email, full_name');
+        setUploading(false);
+        return;
+      }
 
       const response = await organizationService.uploadStudents({ students });
       
       if (response.success) {
+        const studentsData = response.data?.students || [];
+        const skipped = response.data?.skipped || [];
+
+        if (studentsData.length === 0) {
+          setError(
+            skipped.length > 0
+              ? `No students were created: ${skipped.join('; ')}`
+              : 'No students were created. Please check the CSV format and organization email domain.'
+          );
+          setUploadDialog(false);
+          return;
+        }
+
         setUploadDialog(false);
         setCsvData('');
-        
-        // Show passwords dialog
-        const studentsData = response.data?.students || [];
         setCreatedStudentsWithPasswords(studentsData);
+        setSkippedReasons(skipped);
         setPasswordDialog(true);
         
         // Refresh students list
@@ -246,6 +271,19 @@ function Students() {
               Students will use their Student ID as username.
             </Typography>
           </Alert>
+
+          {skippedReasons.length > 0 && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              <Typography variant="subtitle2" gutterBottom>
+                Some rows were skipped:
+              </Typography>
+              {skippedReasons.map((reason, idx) => (
+                <Typography key={idx} variant="body2">
+                  • {reason}
+                </Typography>
+              ))}
+            </Alert>
+          )}
 
           {createdStudentsWithPasswords.length > 0 ? (
             <TableContainer component={Paper} variant="outlined">

@@ -71,7 +71,10 @@ public class OrganizationService {
         Organization organization = new Organization();
         organization.setName(request.getName());
         organization.setCode(request.getCode().toUpperCase());
-        organization.setDomain(request.getDomain());
+        String cleanDomain = (request.getDomain() != null && !request.getDomain().isBlank())
+            ? request.getDomain().trim().replaceFirst("^@", "").toLowerCase()
+            : null;
+        organization.setDomain(cleanDomain);
         organization.setContactEmail(request.getContactEmail());
         organization.setContactPhone(request.getContactPhone());
         organization.setAddress(request.getAddress());
@@ -267,25 +270,49 @@ public class OrganizationService {
      * Bulk register students from CSV
      */
     @Transactional
-    public List<Map<String, Object>> bulkRegisterStudents(Long organizationId, StudentBulkUploadRequest request) {
+    public Map<String, Object> bulkRegisterStudents(Long organizationId, StudentBulkUploadRequest request) {
         log.info("Bulk registering {} students for organization {}", 
             request.getStudents().size(), organizationId);
 
         Organization org = getOrganizationById(organizationId);
+        String orgDomain = (org.getDomain() != null && !org.getDomain().isBlank())
+            ? org.getDomain().trim().replaceFirst("^@", "").toLowerCase()
+            : null;
 
         List<Map<String, Object>> createdStudents = new ArrayList<>();
+        List<String> skippedReasons = new ArrayList<>();
 
         for (StudentBulkUploadRequest.StudentData data : request.getStudents()) {
             try {
-                // Validate email domain if org has domain
-                if (org.getDomain() != null && !data.getEmail().endsWith("@" + org.getDomain())) {
-                    log.warn("Skipping student {}: email domain mismatch", data.getStudentId());
+                String email = data.getEmail() != null ? data.getEmail().trim().toLowerCase() : "";
+                String studentId = data.getStudentId() != null ? data.getStudentId().trim() : "";
+
+                if (studentId.isEmpty() || email.isEmpty()) {
+                    skippedReasons.add("Row skipped: missing student ID or email");
                     continue;
                 }
 
-                // Check if student already exists
-                if (userRepository.existsByEmail(data.getEmail())) {
-                    log.warn("Skipping student {}: email already exists", data.getStudentId());
+                // Validate email domain if org has a domain configured (allows exact domain or subdomain e.g. stu.upes.ac.in)
+                if (orgDomain != null) {
+                    int atIdx = email.indexOf('@');
+                    String emailDomain = atIdx >= 0 ? email.substring(atIdx + 1) : "";
+                    boolean domainMatches = emailDomain.equals(orgDomain) || emailDomain.endsWith("." + orgDomain);
+                    if (!domainMatches) {
+                        log.warn("Skipping student {}: email domain mismatch (expected @{})", studentId, orgDomain);
+                        skippedReasons.add(studentId + " (" + email + "): email must end with @" + orgDomain);
+                        continue;
+                    }
+                }
+
+                // Check if student already exists by email or username
+                if (userRepository.existsByEmail(email)) {
+                    log.warn("Skipping student {}: email already exists", studentId);
+                    skippedReasons.add(studentId + " (" + email + "): email already exists");
+                    continue;
+                }
+                if (userRepository.existsByUsername(studentId)) {
+                    log.warn("Skipping student {}: username/student ID already exists", studentId);
+                    skippedReasons.add(studentId + ": student ID already exists");
                     continue;
                 }
 
@@ -293,10 +320,10 @@ public class OrganizationService {
                 String temporaryPassword = generateTemporaryPassword();
 
                 User student = new User();
-                student.setUsername(data.getStudentId()); // Use student ID as username
-                student.setStudentId(data.getStudentId());
-                student.setEmail(data.getEmail());
-                student.setFullName(data.getFullName());
+                student.setUsername(studentId); // Use student ID as username
+                student.setStudentId(studentId);
+                student.setEmail(email);
+                student.setFullName(data.getFullName() != null ? data.getFullName().trim() : studentId);
                 student.setDepartment(data.getDepartment());
                 student.setPasswordHash(passwordEncoder.encode(temporaryPassword));
                 student.setRole(User.UserRole.STUDENT);
@@ -323,17 +350,23 @@ public class OrganizationService {
                 
                 createdStudents.add(studentInfo);
 
-                log.info("Student created: {} (password will be displayed to admin)", data.getStudentId());
+                log.info("Student created: {} (password will be displayed to admin)", studentId);
 
             } catch (Exception e) {
                 log.error("Failed to create student {}: {}", data.getStudentId(), e.getMessage());
+                skippedReasons.add(data.getStudentId() + ": " + e.getMessage());
             }
         }
 
-        log.info("Successfully created {} out of {} students", 
-            createdStudents.size(), request.getStudents().size());
+        log.info("Successfully created {} out of {} students ({} skipped)", 
+            createdStudents.size(), request.getStudents().size(), skippedReasons.size());
 
-        return createdStudents;
+        return Map.of(
+            "totalRequested", request.getStudents().size(),
+            "totalCreated", createdStudents.size(),
+            "students", createdStudents,
+            "skipped", skippedReasons
+        );
     }
 
     /**

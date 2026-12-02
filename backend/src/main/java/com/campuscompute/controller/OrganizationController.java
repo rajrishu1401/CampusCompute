@@ -156,16 +156,10 @@ public class OrganizationController {
                     .body(ApiResponse.error("No organization associated with user"));
             }
 
-            List<Map<String, Object>> createdStudents = organizationService.bulkRegisterStudents(orgId, uploadRequest);
-
-            Map<String, Object> result = Map.of(
-                "totalRequested", uploadRequest.getStudents().size(),
-                "totalCreated", createdStudents.size(),
-                "students", createdStudents  // Now includes passwords
-            );
+            Map<String, Object> result = organizationService.bulkRegisterStudents(orgId, uploadRequest);
 
             return ResponseEntity.ok(
-                ApiResponse.success("Students uploaded successfully", result)
+                ApiResponse.success("Students processed successfully", result)
             );
 
         } catch (Exception e) {
