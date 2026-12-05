@@ -50,9 +50,10 @@ class AgentInstaller:
         self.install_dir = Path("C:/Program Files/CampusCompute")
         self.config_file = self.install_dir / "agent" / "config.yaml"
         
-        # Load existing configuration if re-installing / upgrading
+        # Load existing configuration / service if re-installing / upgrading
         existing_cfg = self._load_existing_config()
-        self.is_upgrade = existing_cfg is not None
+        self.service_exists = self._is_service_installed()
+        self.is_upgrade = (existing_cfg is not None) or self.service_exists
         self.existing_lab_name = (existing_cfg or {}).get("lab_name", "Default Lab")
         self.existing_org_id = (existing_cfg or {}).get("organization_id", 1)
 
@@ -68,6 +69,42 @@ class AgentInstaller:
         self.install_python_var = tk.BooleanVar(value=True)
         
         self.setup_ui()
+
+    def _is_service_installed(self):
+        """Check if CampusComputeAgent Windows service already exists on this PC"""
+        try:
+            res = subprocess.run(
+                ["sc", "query", "CampusComputeAgent"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+            return res.returncode == 0
+        except Exception:
+            return False
+
+    def _stop_existing_agent(self):
+        """Stop running CampusComputeAgent service and any agent main.py process before updating files"""
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            subprocess.run(["sc", "stop", "CampusComputeAgent"], capture_output=True, timeout=15, creationflags=no_window)
+        except Exception:
+            pass
+        try:
+            subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*CampusCompute*main.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+                ],
+                capture_output=True,
+                timeout=10,
+                creationflags=no_window
+            )
+        except Exception:
+            pass
+        import time
+        time.sleep(1.5)
 
     def _load_existing_config(self):
         """Read existing config.yaml values if already installed so upgrades preserve device & containers"""
@@ -117,17 +154,27 @@ class AgentInstaller:
         content_frame.pack(fill=tk.BOTH, expand=True)
         
         # Token input
+        token_label_text = (
+            "Enrollment Token (optional — existing agent detected):"
+            if self.is_upgrade
+            else "Enrollment Token:"
+        )
         tk.Label(
             content_frame,
-            text="Enrollment Token:",
+            text=token_label_text,
             font=("Arial", 10, "bold")
         ).grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
         
+        token_hint = (
+            "Leave as-is to keep your existing device & containers without a new token"
+            if self.is_upgrade
+            else "Get this from your admin dashboard (Add Device button)"
+        )
         tk.Label(
             content_frame,
-            text="Get this from your admin dashboard (Add Device button)",
+            text=token_hint,
             font=("Arial", 8),
-            fg="gray"
+            fg="#1976d2" if self.is_upgrade else "gray"
         ).grid(row=1, column=0, sticky=tk.W, pady=(0, 5))
         
         token_entry = tk.Entry(
@@ -207,7 +254,7 @@ class AgentInstaller:
         
         # Status label
         initial_status = (
-            "✓ Existing install detected — will upgrade agent & preserve containers"
+            "✓ Existing agent detected — click 'Update & Restart' (no token needed)"
             if self.is_upgrade
             else "✓ Ready to install - Click 'Install' to begin"
         )
@@ -225,12 +272,12 @@ class AgentInstaller:
         
         self.install_button = tk.Button(
             button_frame,
-            text="Install",
+            text="Update & Restart" if self.is_upgrade else "Install",
             command=self.start_installation,
             bg="#1976d2",
             fg="white",
             font=("Arial", 10, "bold"),
-            width=15,
+            width=18 if self.is_upgrade else 15,
             height=2
         )
         self.install_button.pack(side=tk.LEFT, padx=5)
@@ -964,8 +1011,8 @@ if __name__ == '__main__':
     def perform_installation(self):
         """Main installation logic"""
         try:
-            # Validate token
-            if not self.token_var.get().strip():
+            # Validate token (not required when updating an existing installed agent)
+            if not self.is_upgrade and not self.token_var.get().strip():
                 messagebox.showerror("Error", "Please enter an enrollment token")
                 return
                 
@@ -979,6 +1026,10 @@ if __name__ == '__main__':
                 return
                 
             self.install_button.config(state=tk.DISABLED)
+
+            if self.is_upgrade:
+                self.update_status("Stopping existing agent before updating...", 5)
+                self._stop_existing_agent()
             
             # Check Docker
             self.update_status("Checking for Docker Desktop...", 10)
@@ -1109,13 +1160,16 @@ if __name__ == '__main__':
             
             status_text = "running as a Windows service" if service_created else "installed (start it manually)"
             
+            title = "🎉 Agent Updated & Restarted!" if self.is_upgrade else "🎉 Installation Complete!"
+            action_word = "updated and restarted" if self.is_upgrade else "installed successfully"
+
             messagebox.showinfo(
-                "🎉 Installation Complete!",
-                f"CampusCompute Agent has been installed successfully!\n\n"
+                title,
+                f"CampusCompute Agent has been {action_word}!\n\n"
                 f"📍 Device Name: {self.device_name_var.get()}\n"
                 f"📂 Installation Path: {self.install_dir}\n"
                 f"🔧 Status: Agent is {status_text}\n\n"
-                f"✅ Your device should now appear in the admin dashboard.\n\n"
+                f"✅ Existing device registration & containers are intact.\n\n"
                 f"Need help? Check the logs at:\n"
                 f"C:\\ProgramData\\CampusCompute\\logs\\agent.log"
             )
