@@ -2,39 +2,201 @@
 Docker container management for CampusCompute Agent
 """
 
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Dict, List, Optional, Any
+
 import docker
 from docker.errors import DockerException, NotFound, APIError
-from typing import Dict, List, Optional, Any
-import logging
 
 logger = logging.getLogger(__name__)
 
 
 class DockerManager:
-    """Manage Docker containers on the agent"""
+    """Manage Docker containers on the agent with automatic daemon recovery"""
     
     def __init__(self, socket_url: str = "unix:///var/run/docker.sock"):
-        """Initialize Docker client"""
+        """Initialize Docker client (non-fatal if Docker is currently stopped)"""
+        self.socket_url = socket_url
+        self.client: Optional[docker.DockerClient] = None
+        self.api_client: Optional[docker.APIClient] = None
+        self._last_start_attempt = 0.0
+        
+        if not self._connect():
+            logger.warning("Docker daemon not reachable on startup; triggering auto-start...")
+            self.start_docker_daemon()
+
+    def _connect(self) -> bool:
+        """Attempt to connect and ping the Docker daemon"""
+        candidates = [self.socket_url]
+        if sys.platform == "win32":
+            for fallback in ("npipe:////./pipe/docker_engine", "npipe:////./pipe/dockerDesktopLinuxEngine"):
+                if fallback not in candidates:
+                    candidates.append(fallback)
+
+        for url in candidates:
+            try:
+                client = docker.DockerClient(base_url=url, timeout=10)
+                client.ping()
+                self.client = client
+                self.api_client = docker.APIClient(base_url=url, timeout=10)
+                self.socket_url = url
+                logger.info(f"Docker client connected successfully ({url})")
+                return True
+            except Exception:
+                continue
+
         try:
-            self.client = docker.DockerClient(base_url=socket_url)
-            self.api_client = docker.APIClient(base_url=socket_url)
-            
-            # Test connection
-            self.client.ping()
-            logger.info("Docker client connected successfully")
-            
-        except DockerException as e:
-            logger.error(f"Failed to connect to Docker: {e}")
-            raise
+            client = docker.from_env(timeout=10)
+            client.ping()
+            self.client = client
+            self.api_client = client.api
+            logger.info("Docker client connected via environment defaults")
+            return True
+        except Exception as e:
+            self.client = None
+            self.api_client = None
+            logger.debug(f"Docker daemon unreachable: {e}")
+            return False
+
+    def is_docker_available(self) -> bool:
+        """Check whether Docker client is currently responsive"""
+        if self.client is not None:
+            try:
+                self.client.ping()
+                return True
+            except Exception:
+                self.client = None
+                self.api_client = None
+        return self._connect()
+
+    def _is_docker_desktop_process_running(self) -> bool:
+        """Check if Docker Desktop.exe is already running on Windows"""
+        if sys.platform != "win32":
+            return False
+        try:
+            res = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            return "Docker Desktop.exe" in res.stdout
+        except Exception:
+            return False
+
+    def start_docker_daemon(self) -> bool:
+        """Attempt to start Docker Desktop (Windows) or dockerd (Linux)"""
+        now = time.time()
+        if now - self._last_start_attempt < 30:
+            return False
+        self._last_start_attempt = now
+
+        if sys.platform == "win32":
+            started_any = False
+            no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+            # 1. Ensure Docker Windows service is running
+            try:
+                subprocess.run(
+                    ["sc", "start", "com.docker.service"],
+                    capture_output=True,
+                    timeout=10,
+                    creationflags=no_window
+                )
+            except Exception as e:
+                logger.debug(f"sc start com.docker.service failed: {e}")
+
+            # 2. If running as a Session-0 service, trigger interactive scheduled task first
+            try:
+                res = subprocess.run(
+                    ["schtasks", "/run", "/tn", "CampusComputeStartDocker"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    creationflags=no_window
+                )
+                if res.returncode == 0:
+                    logger.info("Triggered CampusComputeStartDocker scheduled task to start Docker Desktop")
+                    started_any = True
+            except Exception:
+                pass
+
+            # 3. Launch Docker Desktop executable directly if not already running
+            if not self._is_docker_desktop_process_running():
+                docker_exe_candidates = [
+                    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe",
+                    Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe"),
+                ]
+                docker_which = shutil.which("Docker Desktop.exe")
+                if docker_which:
+                    docker_exe_candidates.insert(0, Path(docker_which))
+
+                for exe_path in docker_exe_candidates:
+                    if exe_path.exists():
+                        try:
+                            logger.info(f"Starting Docker Desktop: {exe_path}")
+                            subprocess.Popen(
+                                [str(exe_path)],
+                                creationflags=subprocess.DETACHED_PROCESS | no_window
+                            )
+                            started_any = True
+                            break
+                        except Exception as e:
+                            logger.error(f"Failed to launch Docker Desktop: {e}")
+            else:
+                logger.info("Docker Desktop process is running; waiting for engine pipe to initialize...")
+                started_any = True
+
+            return started_any
+
+        # Linux / macOS
+        for cmd in (["systemctl", "start", "docker"], ["service", "docker", "start"]):
+            try:
+                res = subprocess.run(cmd, capture_output=True, timeout=15)
+                if res.returncode == 0:
+                    logger.info(f"Started Docker via {' '.join(cmd)}")
+                    return True
+            except Exception:
+                continue
+        return False
+
+    def ensure_docker_running(self, wait_seconds: int = 0) -> bool:
+        """Ensure Docker daemon is connected, starting it and optionally waiting until ready"""
+        if self.is_docker_available():
+            return True
+
+        logger.warning("Docker daemon is off. Attempting to start Docker...")
+        self.start_docker_daemon()
+
+        if wait_seconds <= 0:
+            return self.is_docker_available()
+
+        deadline = time.time() + wait_seconds
+        while time.time() < deadline:
+            time.sleep(3)
+            if self._connect():
+                logger.info("[SUCCESS] Docker daemon is now ready")
+                return True
+        logger.error(f"Docker daemon did not become ready within {wait_seconds}s")
+        return False
     
     def get_docker_version(self) -> str:
         """Get Docker engine version"""
         try:
+            if not self.is_docker_available():
+                return "starting..." if self._is_docker_desktop_process_running() else "offline"
             version_info = self.client.version()
             return version_info.get('Version', 'unknown')
         except Exception as e:
-            logger.error(f"Failed to get Docker version: {e}")
-            return "unknown"
+            logger.debug(f"Failed to get Docker version: {e}")
+            return "offline"
     
     def create_container(
         self,
@@ -60,6 +222,9 @@ class DockerManager:
             Dict with container info (id, name, status)
         """
         try:
+            if not self.ensure_docker_running(wait_seconds=90):
+                raise RuntimeError("Docker daemon is not running and failed to start automatically")
+
             # Pull image if not exists
             logger.info(f"Pulling image: {image}")
             self.client.images.pull(image)
@@ -112,6 +277,8 @@ class DockerManager:
     def stop_container(self, container_id: str, timeout: int = 10) -> bool:
         """Stop a running container"""
         try:
+            if not self.ensure_docker_running(wait_seconds=30):
+                return False
             container = self.client.containers.get(container_id)
             container.stop(timeout=timeout)
             logger.info(f"Container stopped: {container_id[:12]}")
@@ -128,6 +295,8 @@ class DockerManager:
     def delete_container(self, container_id: str, force: bool = False) -> bool:
         """Delete a container"""
         try:
+            if not self.ensure_docker_running(wait_seconds=30):
+                return False
             container = self.client.containers.get(container_id)
             container.remove(force=force)
             logger.info(f"Container deleted: {container_id[:12]}")
@@ -144,6 +313,8 @@ class DockerManager:
     def restart_container(self, container_id: str, timeout: int = 10) -> bool:
         """Restart a container"""
         try:
+            if not self.ensure_docker_running(wait_seconds=90):
+                return False
             container = self.client.containers.get(container_id)
             container.restart(timeout=timeout)
             logger.info(f"Container restarted: {container_id[:12]}")
@@ -160,6 +331,8 @@ class DockerManager:
     def get_container_status(self, container_id: str) -> Optional[str]:
         """Get container status"""
         try:
+            if not self.is_docker_available():
+                return None
             container = self.client.containers.get(container_id)
             return container.status
             
@@ -173,6 +346,8 @@ class DockerManager:
     def list_containers(self, all: bool = False) -> List[Dict[str, Any]]:
         """List all containers on this agent"""
         try:
+            if not self.is_docker_available():
+                return []
             containers = self.client.containers.list(all=all)
             
             return [

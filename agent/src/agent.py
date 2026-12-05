@@ -41,6 +41,7 @@ class CampusComputeAgent:
         self.heartbeat_task = None
         self.metrics_task = None
         self.container_check_task = None
+        self.docker_watchdog_task = None
     
     async def start(self):
         """Start the agent"""
@@ -91,6 +92,7 @@ class CampusComputeAgent:
         self.heartbeat_task = asyncio.create_task(self._heartbeat_loop())
         self.metrics_task = asyncio.create_task(self._metrics_loop())
         self.container_check_task = asyncio.create_task(self._container_check_loop())
+        self.docker_watchdog_task = asyncio.create_task(self._docker_watchdog_loop())
         
         # Connect to broker (this will run in background and auto-reconnect)
         asyncio.create_task(self.ws_client.connect())
@@ -242,6 +244,8 @@ class CampusComputeAgent:
             self.metrics_task.cancel()
         if self.container_check_task:
             self.container_check_task.cancel()
+        if self.docker_watchdog_task:
+            self.docker_watchdog_task.cancel()
         
         # Close WebSocket
         if self.ws_client:
@@ -267,7 +271,7 @@ class CampusComputeAgent:
                 self.ws_client.running = False
 
             # Cancel background tasks immediately
-            for task in [self.heartbeat_task, self.metrics_task, self.container_check_task]:
+            for task in [self.heartbeat_task, self.metrics_task, self.container_check_task, self.docker_watchdog_task]:
                 if task and not task.done():
                     task.cancel()
             
@@ -310,6 +314,23 @@ class CampusComputeAgent:
             except Exception as e:
                 logger.error(f"Metrics error: {e}")
     
+    async def _docker_watchdog_loop(self):
+        """Ensure Docker daemon stays running while the agent is active"""
+        while self.running:
+            try:
+                is_up = await asyncio.to_thread(self.docker_manager.is_docker_available)
+                if not is_up:
+                    logger.warning("Docker daemon is off — attempting to start Docker...")
+                    is_up = await asyncio.to_thread(self.docker_manager.ensure_docker_running, 0)
+                if is_up and self.docker_manager.client is not None:
+                    self.terminal_manager.docker_client = self.docker_manager.client
+                await asyncio.sleep(15)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"Docker watchdog error: {e}")
+                await asyncio.sleep(15)
+
     async def _container_check_loop(self):
         """Check container status periodically"""
         interval = self.config.get('monitoring.container_check_interval', 10)
@@ -413,8 +434,9 @@ class CampusComputeAgent:
                     'error': 'Insufficient resources available'
                 }
             
-            # Create container
-            result = self.docker_manager.create_container(
+            # Create container (runs in thread so WebSocket heartbeats keep running if Docker needs to boot)
+            result = await asyncio.to_thread(
+                self.docker_manager.create_container,
                 container_name=container_name,
                 image=image,
                 cpu_cores=cpu_cores,
@@ -451,7 +473,7 @@ class CampusComputeAgent:
             
             logger.info(f"Stopping container: {container_id[:12]}")
             
-            success = self.docker_manager.stop_container(container_id)
+            success = await asyncio.to_thread(self.docker_manager.stop_container, container_id)
             
             if success and container_id in self.containers:
                 self.containers[container_id]['status'] = 'stopped'
@@ -472,7 +494,7 @@ class CampusComputeAgent:
             
             logger.info(f"Deleting container: {container_id[:12]}")
             
-            success = self.docker_manager.delete_container(container_id, force=True)
+            success = await asyncio.to_thread(self.docker_manager.delete_container, container_id, True)
             
             if success and container_id in self.containers:
                 del self.containers[container_id]
@@ -494,7 +516,7 @@ class CampusComputeAgent:
             logger.info(f"Restarting container: {container_id[:12]}")
             
             # Docker restart command
-            result = self.docker_manager.restart_container(container_id)
+            result = await asyncio.to_thread(self.docker_manager.restart_container, container_id)
             
             if result and container_id in self.containers:
                 self.containers[container_id]['status'] = 'running'
@@ -521,6 +543,10 @@ class CampusComputeAgent:
             
             logger.info(f"Attaching terminal session {terminal_session_id} to container {container_id[:12]}")
             
+            # Ensure live Docker client is synced before attaching terminal
+            if await asyncio.to_thread(self.docker_manager.ensure_docker_running, 30):
+                self.terminal_manager.docker_client = self.docker_manager.client
+
             # Create callback for terminal output
             async def on_terminal_output(session_id: str, output: str):
                 """Send terminal output to broker"""

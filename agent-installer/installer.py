@@ -741,6 +741,7 @@ import servicemanager
 import subprocess
 import sys
 import os
+import time
 
 class CampusComputeAgent(win32serviceutil.ServiceFramework):
     _svc_name_ = "CampusComputeAgent"
@@ -751,12 +752,17 @@ class CampusComputeAgent(win32serviceutil.ServiceFramework):
         win32serviceutil.ServiceFramework.__init__(self, args)
         self.hWaitStop = win32event.CreateEvent(None, 0, 0, None)
         self.process = None
+        self.stopping = False
         
     def SvcStop(self):
+        self.stopping = True
         self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
         win32event.SetEvent(self.hWaitStop)
         if self.process:
-            self.process.terminate()
+            try:
+                self.process.terminate()
+            except Exception:
+                pass
             
     def SvcDoRun(self):
         servicemanager.LogMsg(
@@ -768,19 +774,57 @@ class CampusComputeAgent(win32serviceutil.ServiceFramework):
         # Set working directory to agent folder
         os.chdir(r"{escaped_agent_dir}")
         
-        # Start agent process
-        self.process = subprocess.Popen([
-            r"{escaped_python_exe}",
-            "src/main.py"
-        ])
-        
-        win32event.WaitForSingleObject(self.hWaitStop, win32event.INFINITE)
+        while not self.stopping:
+            # Start agent process
+            self.process = subprocess.Popen([
+                r"{escaped_python_exe}",
+                "src/main.py"
+            ])
+            
+            # Poll process & service stop event
+            while not self.stopping:
+                rc = win32event.WaitForSingleObject(self.hWaitStop, 2000)
+                if rc == win32event.WAIT_OBJECT_0:
+                    self.stopping = True
+                    break
+                exit_code = self.process.poll()
+                if exit_code is not None:
+                    if exit_code == 0:
+                        # Clean exit (e.g., STOP_AGENT command from admin) - stop service
+                        self.stopping = True
+                        break
+                    # Unexpected exit - wait 5s and restart unless stopping
+                    stop_rc = win32event.WaitForSingleObject(self.hWaitStop, 5000)
+                    if stop_rc == win32event.WAIT_OBJECT_0:
+                        self.stopping = True
+                    break
         
 if __name__ == '__main__':
     win32serviceutil.HandleCommandLine(CampusComputeAgent)
 """
         
         service_script.write_text(service_code)
+
+        # Register interactive user logon task so Docker Desktop starts on boot
+        # and can also be triggered by the Windows service via schtasks /run
+        docker_desktop_exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+        if docker_desktop_exe.exists():
+            try:
+                subprocess.run(
+                    [
+                        "schtasks", "/create",
+                        "/tn", "CampusComputeStartDocker",
+                        "/tr", f'"{docker_desktop_exe}"',
+                        "/sc", "ONLOGON",
+                        "/rl", "LIMITED",
+                        "/f"
+                    ],
+                    capture_output=True,
+                    timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                )
+            except Exception:
+                pass
         
         # Clean up any existing service before installing
         try:
