@@ -61,9 +61,9 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     );
 
     /**
-     * Find devices that haven't sent heartbeat recently (considered offline)
+     * Find active devices that haven't sent heartbeat recently (considered offline)
      */
-    @Query("SELECT d FROM Device d WHERE d.lastHeartbeat < :threshold")
+    @Query("SELECT d FROM Device d WHERE d.status IN ('ONLINE', 'BUSY') AND (d.lastHeartbeat IS NULL OR d.lastHeartbeat < :threshold)")
     List<Device> findStaleDevices(@Param("threshold") LocalDateTime threshold);
 
     /**

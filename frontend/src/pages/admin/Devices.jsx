@@ -38,6 +38,8 @@ function Devices() {
 
   useEffect(() => {
     fetchDevices();
+    const interval = setInterval(fetchDevices, 15000);
+    return () => clearInterval(interval);
   }, []);
 
   const fetchDevices = async () => {

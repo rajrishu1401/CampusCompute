@@ -5,6 +5,10 @@ import com.campuscompute.entity.Organization;
 import com.campuscompute.repository.DeviceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +28,10 @@ public class DeviceService {
     private final DeviceRepository deviceRepository;
     private final com.campuscompute.service.OrganizationService organizationService;
     private final com.campuscompute.repository.OrganizationRepository organizationRepository;
+    private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
+
+    @Value("${agent.heartbeat-timeout:90000}")
+    private long heartbeatTimeoutMs;
 
     /**
      * Register a new device (agent enrollment)
@@ -281,6 +289,9 @@ public class DeviceService {
             .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
         
         device.setLastHeartbeat(LocalDateTime.now());
+        if (device.getStatus() == Device.DeviceStatus.OFFLINE) {
+            device.setStatus(Device.DeviceStatus.ONLINE);
+        }
         deviceRepository.save(device);
     }
 
@@ -340,6 +351,25 @@ public class DeviceService {
     }
 
     /**
+     * Scheduled check every 30 seconds to mark devices offline if heartbeats stop
+     * (handles abrupt shutdowns, sleep, or dropped network connections).
+     */
+    @Scheduled(fixedRate = 30000)
+    public void checkStaleDevices() {
+        int timeoutSeconds = (int) Math.max(45L, heartbeatTimeoutMs / 1000L);
+        markStaleDevicesOffline(timeoutSeconds);
+    }
+
+    /**
+     * On server startup, mark any previously online devices whose heartbeat is stale as offline.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void cleanupStaleDevicesOnStartup() {
+        int timeoutSeconds = (int) Math.max(45L, heartbeatTimeoutMs / 1000L);
+        markStaleDevicesOffline(timeoutSeconds);
+    }
+
+    /**
      * Mark stale devices as offline (haven't sent heartbeat)
      */
     public void markStaleDevicesOffline(int timeoutSeconds) {
@@ -347,9 +377,18 @@ public class DeviceService {
         List<Device> staleDevices = deviceRepository.findStaleDevices(threshold);
         
         for (Device device : staleDevices) {
-            log.warn("Marking device offline (stale): {}", device.getDeviceId());
+            log.warn("Marking device offline (stale heartbeat > {}s): {} (ID: {})",
+                timeoutSeconds, device.getDeviceId(), device.getId());
             device.setStatus(Device.DeviceStatus.OFFLINE);
             deviceRepository.save(device);
+
+            sessionManager.getSession(device.getId()).ifPresent(session -> {
+                try {
+                    session.close(org.springframework.web.socket.CloseStatus.SESSION_NOT_RELIABLE);
+                } catch (Exception ignored) {
+                }
+                sessionManager.removeSessionByDeviceId(device.getId());
+            });
         }
     }
 

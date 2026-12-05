@@ -50,7 +50,7 @@ jwt:
 
 # Agent Configuration
 agent:
-  heartbeat-timeout: 60000 # 60 seconds
+  heartbeat-timeout: ${AGENT_HEARTBEAT_TIMEOUT:90000} # 90 seconds (3 missed 30s heartbeats)
   mTLS:
     enabled: true
     truststore: classpath:truststore.jks

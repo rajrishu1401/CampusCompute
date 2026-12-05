@@ -145,14 +145,13 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         log.info("WebSocket connection closed: {} ({})", session.getId(), status);
         
         Long deviceId = sessionManager.getDeviceId(session).orElse(null);
+        boolean removedActive = sessionManager.removeSession(session);
         
-        if (deviceId != null) {
-            // Update device status to OFFLINE
+        if (deviceId != null && removedActive) {
+            // Update device status to OFFLINE only if this was the active session
             deviceService.updateDeviceStatus(deviceId, Device.DeviceStatus.OFFLINE);
             log.info("Device {} marked as OFFLINE", deviceId);
         }
-        
-        sessionManager.removeSession(session);
     }
     
     @Override
@@ -160,11 +159,10 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         log.error("WebSocket transport error: {}", exception.getMessage(), exception);
         
         Long deviceId = sessionManager.getDeviceId(session).orElse(null);
-        if (deviceId != null) {
+        boolean removedActive = sessionManager.removeSession(session);
+        if (deviceId != null && removedActive) {
             deviceService.updateDeviceStatus(deviceId, Device.DeviceStatus.OFFLINE);
         }
-        
-        sessionManager.removeSession(session);
     }
     
     /**

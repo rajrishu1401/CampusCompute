@@ -33,12 +33,15 @@ public class WebSocketSessionManager {
         
         // Remove old session if exists
         WebSocketSession oldSession = deviceSessions.get(deviceId);
-        if (oldSession != null && oldSession.isOpen()) {
-            log.info("Closing old session for device {}", deviceId);
-            try {
-                oldSession.close();
-            } catch (Exception e) {
-                log.error("Error closing old session: {}", e.getMessage());
+        if (oldSession != null) {
+            sessionToDevice.remove(oldSession.getId());
+            if (oldSession.isOpen()) {
+                log.info("Closing old session for device {}", deviceId);
+                try {
+                    oldSession.close();
+                } catch (Exception e) {
+                    log.error("Error closing old session: {}", e.getMessage());
+                }
             }
         }
         
@@ -49,20 +52,23 @@ public class WebSocketSessionManager {
     }
     
     /**
-     * Remove a session
+     * Remove a session. Returns true if it was the currently active session for the device.
      */
-    public void removeSession(WebSocketSession session) {
+    public boolean removeSession(WebSocketSession session) {
         if (session == null) {
-            return;
+            return false;
         }
         
         String sessionId = session.getId();
         Long deviceId = sessionToDevice.remove(sessionId);
         
         if (deviceId != null) {
-            deviceSessions.remove(deviceId);
-            log.info("Removed WebSocket session for device {} (session: {})", deviceId, sessionId);
+            boolean removedActive = deviceSessions.remove(deviceId, session);
+            log.info("Removed WebSocket session for device {} (session: {}, active: {})",
+                deviceId, sessionId, removedActive);
+            return removedActive;
         }
+        return false;
     }
     
     /**
