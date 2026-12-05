@@ -1,7 +1,9 @@
 package com.campuscompute.service;
 
+import com.campuscompute.entity.Container;
 import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Organization;
+import com.campuscompute.repository.ContainerRepository;
 import com.campuscompute.repository.DeviceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +30,7 @@ public class DeviceService {
     private final DeviceRepository deviceRepository;
     private final com.campuscompute.service.OrganizationService organizationService;
     private final com.campuscompute.repository.OrganizationRepository organizationRepository;
+    private final ContainerRepository containerRepository;
     private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
 
     @Value("${agent.heartbeat-timeout:90000}")
@@ -262,8 +265,12 @@ public class DeviceService {
         Device device = deviceRepository.findById(deviceId)
             .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
         
-        device.setStatus(status);
-        deviceRepository.save(device);
+        if (status == Device.DeviceStatus.OFFLINE) {
+            markDeviceOfflineInternal(device);
+        } else {
+            device.setStatus(status);
+            deviceRepository.save(device);
+        }
     }
     
     /**
@@ -275,8 +282,12 @@ public class DeviceService {
         Device device = deviceRepository.findByDeviceId(deviceId)
             .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
         
-        device.setStatus(status);
-        deviceRepository.save(device);
+        if (status == Device.DeviceStatus.OFFLINE) {
+            markDeviceOfflineInternal(device);
+        } else {
+            device.setStatus(status);
+            deviceRepository.save(device);
+        }
     }
     
     /**
@@ -350,6 +361,67 @@ public class DeviceService {
         deviceRepository.save(device);
     }
 
+    private void markDeviceOfflineInternal(Device device) {
+        device.setStatus(Device.DeviceStatus.OFFLINE);
+        device.setUsedCpuCores(0);
+        device.setUsedRamBytes(0L);
+        device.setUsedDiskBytes(0L);
+        deviceRepository.save(device);
+
+        List<Container> activeContainers = containerRepository.findByDeviceIdAndStatusIn(
+            device.getId(),
+            List.of(
+                Container.ContainerStatus.RUNNING,
+                Container.ContainerStatus.CREATING,
+                Container.ContainerStatus.RESTARTING,
+                Container.ContainerStatus.STOPPING
+            )
+        );
+
+        LocalDateTime now = LocalDateTime.now();
+        for (Container container : activeContainers) {
+            log.info("Marking container {} as STOPPED because device {} went OFFLINE",
+                container.getId(), device.getDeviceId());
+            container.setStatus(Container.ContainerStatus.STOPPED);
+            container.setStoppedAt(now);
+            containerRepository.save(container);
+        }
+
+        sessionManager.getSession(device.getId()).ifPresent(session -> {
+            try {
+                session.close(org.springframework.web.socket.CloseStatus.SESSION_NOT_RELIABLE);
+            } catch (Exception ignored) {
+            }
+            sessionManager.removeSessionByDeviceId(device.getId());
+        });
+    }
+
+    /**
+     * Reconcile any containers still marked active on devices that are already OFFLINE
+     */
+    private void reconcileOfflineDeviceContainers() {
+        List<Container> orphaned = containerRepository.findActiveContainersOnOfflineDevices();
+        if (orphaned.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (Container container : orphaned) {
+            Device device = container.getDevice();
+            log.info("Reconciling container {} on offline device {} -> STOPPED",
+                container.getId(), device != null ? device.getDeviceId() : "unknown");
+            container.setStatus(Container.ContainerStatus.STOPPED);
+            container.setStoppedAt(now);
+            containerRepository.save(container);
+
+            if (device != null && (device.getUsedCpuCores() > 0 || device.getUsedRamBytes() > 0 || device.getUsedDiskBytes() > 0)) {
+                device.setUsedCpuCores(0);
+                device.setUsedRamBytes(0L);
+                device.setUsedDiskBytes(0L);
+                deviceRepository.save(device);
+            }
+        }
+    }
+
     /**
      * Scheduled check every 30 seconds to mark devices offline if heartbeats stop
      * (handles abrupt shutdowns, sleep, or dropped network connections).
@@ -358,6 +430,7 @@ public class DeviceService {
     public void checkStaleDevices() {
         int timeoutSeconds = (int) Math.max(45L, heartbeatTimeoutMs / 1000L);
         markStaleDevicesOffline(timeoutSeconds);
+        reconcileOfflineDeviceContainers();
     }
 
     /**
@@ -367,6 +440,7 @@ public class DeviceService {
     public void cleanupStaleDevicesOnStartup() {
         int timeoutSeconds = (int) Math.max(45L, heartbeatTimeoutMs / 1000L);
         markStaleDevicesOffline(timeoutSeconds);
+        reconcileOfflineDeviceContainers();
     }
 
     /**
@@ -379,16 +453,7 @@ public class DeviceService {
         for (Device device : staleDevices) {
             log.warn("Marking device offline (stale heartbeat > {}s): {} (ID: {})",
                 timeoutSeconds, device.getDeviceId(), device.getId());
-            device.setStatus(Device.DeviceStatus.OFFLINE);
-            deviceRepository.save(device);
-
-            sessionManager.getSession(device.getId()).ifPresent(session -> {
-                try {
-                    session.close(org.springframework.web.socket.CloseStatus.SESSION_NOT_RELIABLE);
-                } catch (Exception ignored) {
-                }
-                sessionManager.removeSessionByDeviceId(device.getId());
-            });
+            markDeviceOfflineInternal(device);
         }
     }
 

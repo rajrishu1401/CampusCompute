@@ -274,8 +274,30 @@ public class ContainerService {
             throw new IllegalStateException("Container is not running: " + containerId);
         }
         
+        Device device = container.getDevice();
+        boolean agentOnline = device != null
+            && device.getStatus() == Device.DeviceStatus.ONLINE
+            && webSocketSessionManager.getSession(device.getId()).isPresent();
+
+        if (!agentOnline) {
+            // Host device is offline - mark STOPPED immediately and release resources
+            container.setStatus(Container.ContainerStatus.STOPPED);
+            container.setStoppedAt(LocalDateTime.now());
+            if (device != null) {
+                deviceService.releaseResources(
+                    device.getId(),
+                    container.getAllocatedCpuCores(),
+                    container.getAllocatedRamBytes(),
+                    container.getAllocatedDiskBytes()
+                );
+            }
+            containerRepository.save(container);
+            return containerRepository.findByIdWithRelationships(containerId)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found after stop: " + containerId));
+        }
+
         // Send STOP_CONTAINER message to agent
-        if (container.getDevice() != null && container.getContainerId() != null) {
+        if (container.getContainerId() != null) {
             try {
                 sendStopContainerToAgent(container);
             } catch (Exception e) {
@@ -312,6 +334,11 @@ public class ContainerService {
         
         if (container.getDevice() == null) {
             throw new IllegalStateException("Container has no assigned device");
+        }
+
+        if (container.getDevice().getStatus() != Device.DeviceStatus.ONLINE
+                || webSocketSessionManager.getSession(container.getDevice().getId()).isEmpty()) {
+            throw new IllegalStateException("Host device " + container.getDevice().getHostname() + " is currently OFFLINE");
         }
         
         // Send RESTART_CONTAINER message to agent

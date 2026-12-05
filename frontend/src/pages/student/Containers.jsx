@@ -45,6 +45,8 @@ function Containers() {
 
   useEffect(() => {
     fetchContainers();
+    const interval = setInterval(() => fetchContainers(false), 15000);
+    return () => clearInterval(interval);
   }, []);
 
   const fetchContainers = async (showLoading = true) => {

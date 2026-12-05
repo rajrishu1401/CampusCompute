@@ -82,6 +82,17 @@ public interface ContainerRepository extends JpaRepository<Container, Long> {
     List<Container> findByDeviceAndStatus(Device device, Container.ContainerStatus status);
 
     /**
+     * Find containers on a device matching any of the given statuses
+     */
+    List<Container> findByDeviceIdAndStatusIn(Long deviceId, List<Container.ContainerStatus> statuses);
+
+    /**
+     * Find active containers still marked running/transitional on OFFLINE devices
+     */
+    @Query("SELECT c FROM Container c JOIN FETCH c.device d WHERE d.status = 'OFFLINE' AND c.status IN ('RUNNING', 'CREATING', 'RESTARTING', 'STOPPING')")
+    List<Container> findActiveContainersOnOfflineDevices();
+
+    /**
      * Find containers by status
      */
     List<Container> findByStatus(Container.ContainerStatus status);
