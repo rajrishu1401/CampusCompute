@@ -286,10 +286,14 @@ class CampusComputeAgent:
         await self._shutdown_agent(reason=reason)
 
     async def _shutdown_agent(self, reason: str = "Broker command"):
-        """Cleanly shut down the agent process after receiving stop command from broker"""
+        """Clear CampusCompute resources, remove local agent registration, and stop cleanly"""
         import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
         try:
-            logger.info("Stopping agent background tasks...")
+            logger.info("Clearing CampusCompute resources before stopping agent...")
             self.running = False
             if self.ws_client:
                 self.ws_client.running = False
@@ -299,19 +303,56 @@ class CampusComputeAgent:
                 if task and not task.done():
                     task.cancel()
             
-            # Close terminal sessions if any
+            # 1. Close all active terminal sessions
             if hasattr(self, 'terminal_manager') and self.terminal_manager:
                 try:
-                    self.terminal_manager.cleanup()
+                    await self.terminal_manager.detach_all()
+                except Exception as e:
+                    logger.debug(f"Terminal detach warning during shutdown: {e}")
+
+            # 2. Stop and delete all CampusCompute containers on this machine
+            try:
+                tracked_ids = list(self.containers.keys())
+                removed_count = await asyncio.to_thread(
+                    self.docker_manager.cleanup_campuscompute_containers,
+                    tracked_ids
+                )
+                self.containers.clear()
+                logger.info(f"Removed {removed_count} CampusCompute Docker container(s)")
+            except Exception as e:
+                logger.warning(f"Container cleanup error during shutdown: {e}")
+
+            # 3. Disconnect WebSocket before deregistering local config/service
+            if self.ws_client:
+                try:
+                    await self.ws_client.disconnect()
                 except Exception:
                     pass
 
-            if self.ws_client:
-                await self.ws_client.disconnect()
+            # 4. If running as installed Windows service, remove local config, logon task, and service registration
+            if os.environ.get("CAMPUSCOMPUTE_SERVICE") == "1":
+                try:
+                    cfg_path = Path(self.config.config_path)
+                    if cfg_path.exists():
+                        cfg_path.unlink()
+                        logger.info(f"Deleted local agent config: {cfg_path}")
+                except Exception as e:
+                    logger.warning(f"Failed to delete local config.yaml: {e}")
+
+                if sys.platform == "win32":
+                    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    for cmd in (
+                        ["schtasks", "/delete", "/tn", "CampusComputeStartDocker", "/f"],
+                        ["sc", "delete", "CampusComputeAgent"],
+                    ):
+                        try:
+                            subprocess.run(cmd, capture_output=True, timeout=10, creationflags=no_window)
+                        except Exception:
+                            pass
         except Exception as e:
             logger.error(f"Error during agent shutdown: {e}")
         finally:
-            logger.warning(f"CampusCompute Agent stopped cleanly ({reason}). Exiting process.")
+            logger.warning(f"CampusCompute Agent cleared resources and stopped cleanly ({reason}). Exiting process.")
             os._exit(0)
     
     async def _heartbeat_loop(self):

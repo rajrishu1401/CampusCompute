@@ -4,6 +4,7 @@ Docker container management for CampusCompute Agent
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -412,6 +413,51 @@ class DockerManager:
         except Exception as e:
             logger.error(f"Failed to cleanup containers: {e}")
             return 0
+
+    def cleanup_campuscompute_containers(self, tracked_ids: Optional[List[str]] = None) -> int:
+        """
+        Stop and force-remove all CampusCompute-managed Docker containers on this host
+        (tracked containers + any container matching ^container-<userId>-<timestamp>$).
+        Leaves unrelated user containers untouched.
+        """
+        if not self.is_docker_available():
+            return 0
+
+        removed = 0
+        seen_ids = set()
+        tracked_set = set(tracked_ids or [])
+
+        try:
+            containers = self.client.containers.list(all=True)
+            for container in containers:
+                name = (container.name or "").lstrip("/")
+                is_cc = (
+                    container.id in tracked_set
+                    or bool(re.match(r"^container-\d+-\d+$", name))
+                )
+                if not is_cc:
+                    continue
+                seen_ids.add(container.id)
+                try:
+                    logger.info(f"Removing CampusCompute container {name} ({container.id[:12]})...")
+                    container.remove(force=True)
+                    removed += 1
+                except Exception as ce:
+                    logger.warning(f"Failed to remove container {name}: {ce}")
+
+            # Remove any remaining tracked IDs not returned in list
+            for cid in tracked_set - seen_ids:
+                try:
+                    c = self.client.containers.get(cid)
+                    c.remove(force=True)
+                    removed += 1
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.error(f"Error cleaning up CampusCompute containers: {e}")
+
+        logger.info(f"Cleaned up {removed} CampusCompute container(s) on device")
+        return removed
 
 
 if __name__ == "__main__":
