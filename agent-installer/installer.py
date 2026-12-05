@@ -67,8 +67,65 @@ class AgentInstaller:
         self.backend_url_var = tk.StringVar(value=default_url)
         self.install_docker_var = tk.BooleanVar(value=True)
         self.install_python_var = tk.BooleanVar(value=True)
+
+        # If local install exists, verify with portal that device/token was not discarded
+        self.was_discarded = False
+        if self.is_upgrade:
+            portal_state = self._validate_with_portal(
+                self.backend_url_var.get(),
+                self.device_name_var.get(),
+                self.token_var.get()
+            )
+            if portal_state is not None:
+                if portal_state.get("canReuseExisting"):
+                    if portal_state.get("organizationId"):
+                        self.existing_org_id = portal_state["organizationId"]
+                    if portal_state.get("labName"):
+                        self.existing_lab_name = portal_state["labName"]
+                else:
+                    # Device was removed & token discarded on portal -> wipe stale local config & require fresh token
+                    self.was_discarded = True
+                    self.is_upgrade = False
+                    self.token_var.set("")
+                    try:
+                        if self.config_file.exists():
+                            self.config_file.unlink()
+                    except Exception:
+                        pass
         
         self.setup_ui()
+
+    def _derive_http_base(self, broker_url):
+        url = (broker_url or "").strip().rstrip("/")
+        if url.endswith("/ws/agent"):
+            url = url[:-len("/ws/agent")]
+        if url.startswith("wss://"):
+            url = "https://" + url[len("wss://"):]
+        elif url.startswith("ws://"):
+            url = "http://" + url[len("ws://"):]
+        return url
+
+    def _validate_with_portal(self, broker_url, device_id, token):
+        """Check with backend /api/installer/validate-agent whether device/token is valid. Returns dict or None if offline."""
+        try:
+            import urllib.parse
+            http_base = self._derive_http_base(broker_url)
+            if not http_base.startswith("http"):
+                return None
+            qs = urllib.parse.urlencode({
+                "deviceId": (device_id or "").strip(),
+                "enrollmentToken": (token or "").strip(),
+            })
+            req = urllib.request.Request(
+                f"{http_base}/api/installer/validate-agent?{qs}",
+                headers={"User-Agent": "CampusComputeInstaller/1.1.1"}
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                if resp.status == 200:
+                    return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return None
+        return None
 
     def _is_service_installed(self):
         """Check if CampusComputeAgent Windows service already exists on this PC"""
@@ -253,16 +310,20 @@ class AgentInstaller:
         self.progress_bar.grid(row=11, column=0, pady=(10, 5))
         
         # Status label
-        initial_status = (
-            "✓ Existing agent detected — click 'Update & Restart' (no token needed)"
-            if self.is_upgrade
-            else "✓ Ready to install - Click 'Install' to begin"
-        )
+        if self.was_discarded:
+            initial_status = "⚠ Previous device was removed — enter a new Enrollment Token to re-enroll"
+            status_color = "#d32f2f"
+        elif self.is_upgrade:
+            initial_status = "✓ Existing agent detected — click 'Update & Restart' (no token needed)"
+            status_color = "#1976d2"
+        else:
+            initial_status = "✓ Ready to install - Click 'Install' to begin"
+            status_color = "gray"
         self.status_label = tk.Label(
             content_frame,
             text=initial_status,
             font=("Arial", 9),
-            fg="#1976d2" if self.is_upgrade else "gray"
+            fg=status_color
         )
         self.status_label.grid(row=12, column=0, pady=(0, 15))
         
@@ -1011,10 +1072,27 @@ if __name__ == '__main__':
     def perform_installation(self):
         """Main installation logic"""
         try:
-            # Validate token (not required when updating an existing installed agent)
-            if not self.is_upgrade and not self.token_var.get().strip():
+            entered_token = self.token_var.get().strip()
+            entered_device = self.device_name_var.get().strip() or socket.gethostname()
+            entered_url = self.backend_url_var.get().strip()
+
+            # Validate token against portal before installing
+            if not self.is_upgrade and not entered_token:
                 messagebox.showerror("Error", "Please enter an enrollment token")
                 return
+
+            portal_state = self._validate_with_portal(entered_url, entered_device, entered_token)
+            if portal_state is not None:
+                if not portal_state.get("canReuseExisting") and not portal_state.get("tokenValid"):
+                    reason = portal_state.get("reason") or "Invalid or discarded enrollment token"
+                    messagebox.showerror(
+                        "Invalid Enrollment Token",
+                        f"Cannot enroll this device:\n\n{reason}\n\n"
+                        "Please generate a new Enrollment Token from your Admin Dashboard (+ Add Device)."
+                    )
+                    return
+                if portal_state.get("organizationId"):
+                    self.existing_org_id = portal_state["organizationId"]
                 
             # Check admin privileges
             if not self.check_admin():

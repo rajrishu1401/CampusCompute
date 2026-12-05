@@ -2,9 +2,11 @@ package com.campuscompute.service;
 
 import com.campuscompute.entity.Container;
 import com.campuscompute.entity.Device;
+import com.campuscompute.entity.EnrollmentToken;
 import com.campuscompute.entity.Organization;
 import com.campuscompute.repository.ContainerRepository;
 import com.campuscompute.repository.DeviceRepository;
+import com.campuscompute.repository.EnrollmentTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +33,7 @@ public class DeviceService {
     private final com.campuscompute.service.OrganizationService organizationService;
     private final com.campuscompute.repository.OrganizationRepository organizationRepository;
     private final ContainerRepository containerRepository;
+    private final EnrollmentTokenRepository enrollmentTokenRepository;
     private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
 
     @Value("${agent.heartbeat-timeout:90000}")
@@ -77,37 +80,46 @@ public class DeviceService {
      * @return Registered device
      */
     public Device registerDeviceWithToken(String enrollmentToken, String queryString) {
-        log.info("Registering device with enrollment token: {}...", enrollmentToken.substring(0, Math.min(8, enrollmentToken.length())));
+        String cleanToken = enrollmentToken != null ? enrollmentToken.trim() : "";
+        log.info("Registering device with enrollment token: {}...", cleanToken.substring(0, Math.min(8, cleanToken.length())));
         
         // Parse query string for device info
         String deviceId = extractParamFromQuery(queryString, "deviceId");
         if (deviceId == null) {
             throw new IllegalArgumentException("Device ID required for enrollment");
         }
-        
-        // Extract organization ID from query string
-        String orgIdStr = extractParamFromQuery(queryString, "organizationId");
-        Long organizationId = null;
-        if (orgIdStr != null) {
-            try {
-                organizationId = Long.parseLong(orgIdStr);
-                log.info("Organization ID from query: {}", organizationId);
-            } catch (NumberFormatException e) {
-                log.warn("Invalid organization ID in query: {}", orgIdStr);
-            }
-        }
-        
-        // Verify organization exists
-        Organization organization = null;
-        if (organizationId != null) {
-            organization = organizationRepository.findById(organizationId).orElse(null);
-            if (organization == null) {
-                log.warn("Organization {} not found, device will be unassigned", organizationId);
-            }
-        }
-        
-        // Check if device already exists
+
         Optional<Device> existing = deviceRepository.findByDeviceId(deviceId);
+        Optional<EnrollmentToken> tokenOpt = enrollmentTokenRepository.findByTokenWithDetails(cleanToken);
+
+        Organization organization = null;
+        EnrollmentToken tokenEntity = null;
+
+        if (tokenOpt.isPresent()) {
+            tokenEntity = tokenOpt.get();
+            if (Boolean.TRUE.equals(tokenEntity.getRevoked())) {
+                throw new IllegalArgumentException("Enrollment token has been revoked");
+            }
+            if (tokenEntity.getExpiresAt().isBefore(LocalDateTime.now())) {
+                throw new IllegalArgumentException("Enrollment token has expired");
+            }
+            if (Boolean.TRUE.equals(tokenEntity.getUsed())) {
+                boolean sameDevice = tokenEntity.getDevice() != null
+                    && deviceId.equals(tokenEntity.getDevice().getDeviceId());
+                if (!sameDevice) {
+                    throw new IllegalArgumentException("Enrollment token has already been used by another device");
+                }
+            }
+            organization = tokenEntity.getOrganization();
+        } else if (existing.isPresent()) {
+            // Backward compatibility: pre-migration active device reconnecting with its legacy config.yaml token
+            log.info("Allowing legacy token reconnect for active device {}", deviceId);
+            organization = existing.get().getOrganization();
+        } else {
+            throw new IllegalArgumentException("Invalid or discarded enrollment token");
+        }
+
+        // Check if device already exists
         if (existing.isPresent()) {
             log.info("Device already registered: {}, updating status", deviceId);
             Device device = existing.get();
@@ -120,7 +132,14 @@ public class DeviceService {
                 device.setOrganization(organization);
             }
             
-            return deviceRepository.save(device);
+            Device savedDevice = deviceRepository.save(device);
+            if (tokenEntity != null && !Boolean.TRUE.equals(tokenEntity.getUsed())) {
+                tokenEntity.setUsed(true);
+                tokenEntity.setUsedAt(LocalDateTime.now());
+                tokenEntity.setDevice(savedDevice);
+                enrollmentTokenRepository.save(tokenEntity);
+            }
+            return savedDevice;
         }
         
         // Create new device
@@ -153,6 +172,13 @@ public class DeviceService {
         
         Device saved = deviceRepository.save(newDevice);
         log.info("✅ New device registered: {} (ID: {})", deviceId, saved.getId());
+
+        if (tokenEntity != null) {
+            tokenEntity.setUsed(true);
+            tokenEntity.setUsedAt(LocalDateTime.now());
+            tokenEntity.setDevice(saved);
+            enrollmentTokenRepository.save(tokenEntity);
+        }
         
         return saved;
     }

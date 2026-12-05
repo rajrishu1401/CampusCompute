@@ -3,6 +3,7 @@ package com.campuscompute.service;
 import com.campuscompute.dto.EnrollmentTokenResponse;
 import com.campuscompute.dto.OrganizationRegisterRequest;
 import com.campuscompute.dto.StudentBulkUploadRequest;
+import com.campuscompute.entity.EnrollmentToken;
 import com.campuscompute.entity.Organization;
 import com.campuscompute.entity.User;
 import com.campuscompute.exception.ResourceNotFoundException;
@@ -10,6 +11,7 @@ import com.campuscompute.repository.OrganizationRepository;
 import com.campuscompute.repository.UserRepository;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.ContainerRepository;
+import com.campuscompute.repository.EnrollmentTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +39,7 @@ public class OrganizationService {
     private final UserRepository userRepository;
     private final DeviceRepository deviceRepository;
     private final ContainerRepository containerRepository;
+    private final EnrollmentTokenRepository enrollmentTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
 
@@ -144,15 +147,22 @@ public class OrganizationService {
     }
 
     /**
-     * Generate device enrollment token
+     * Generate device enrollment token and persist in database
      */
+    @Transactional
     public EnrollmentTokenResponse generateEnrollmentToken(Long organizationId) {
         Organization org = getOrganizationById(organizationId);
 
         String token = UUID.randomUUID().toString();
         LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
 
-        // TODO: Store token in Redis with expiration
+        EnrollmentToken enrollmentToken = new EnrollmentToken();
+        enrollmentToken.setToken(token);
+        enrollmentToken.setOrganization(org);
+        enrollmentToken.setExpiresAt(expiresAt);
+        enrollmentToken.setUsed(false);
+        enrollmentToken.setRevoked(false);
+        enrollmentTokenRepository.save(enrollmentToken);
 
         String installScript = generateInstallScript(token);
 
@@ -605,6 +615,10 @@ public class OrganizationService {
                 sessionManager.removeSessionByDeviceId(deviceId);
             });
         }
+
+        // Discard/delete enrollment tokens associated with this device so they can never be reused
+        enrollmentTokenRepository.deleteByDeviceId(deviceId);
+        log.info("Discarded enrollment token(s) for deleted device {}", deviceId);
 
         deviceRepository.delete(device);
         log.info("✅ Device {} (ID: {}) successfully deleted from organization {}", device.getHostname(), deviceId, organizationId);

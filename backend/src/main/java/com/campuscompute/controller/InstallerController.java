@@ -1,5 +1,10 @@
 package com.campuscompute.controller;
 
+import com.campuscompute.entity.Device;
+import com.campuscompute.entity.EnrollmentToken;
+import com.campuscompute.repository.DeviceRepository;
+import com.campuscompute.repository.EnrollmentTokenRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -9,20 +14,27 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
- * Controller for downloading the agent installer
+ * Controller for downloading the agent installer and validating agent enrollment state
  */
 @RestController
 @RequestMapping("/api/installer")
+@RequiredArgsConstructor
 public class InstallerController {
 
     private static final String INSTALLER_RELATIVE_PATH = "agent-installer/dist/CampusCompute-Agent-Installer.exe";
+
+    private final DeviceRepository deviceRepository;
+    private final EnrollmentTokenRepository enrollmentTokenRepository;
 
     @Value("${app.installer-download-url:}")
     private String installerDownloadUrl;
@@ -120,6 +132,63 @@ public class InstallerController {
         ));
     }
 
+    @GetMapping("/validate-agent")
+    public ResponseEntity<AgentValidationResponse> validateAgent(
+            @RequestParam(required = false, defaultValue = "") String deviceId,
+            @RequestParam(required = false, defaultValue = "") String enrollmentToken
+    ) {
+        String cleanDeviceId = deviceId != null ? deviceId.trim() : "";
+        String cleanToken = enrollmentToken != null ? enrollmentToken.trim() : "";
+
+        Optional<Device> deviceOpt = !cleanDeviceId.isEmpty()
+                ? deviceRepository.findByDeviceId(cleanDeviceId)
+                : Optional.empty();
+
+        boolean deviceExists = deviceOpt.isPresent();
+        Long organizationId = deviceOpt.map(d -> d.getOrganization() != null ? d.getOrganization().getId() : null).orElse(null);
+        String labName = deviceOpt.map(Device::getLabName).orElse(null);
+
+        boolean tokenValid = false;
+        String reason = "No token provided";
+
+        if (!cleanToken.isEmpty()) {
+            Optional<EnrollmentToken> tokenOpt = enrollmentTokenRepository.findByTokenWithDetails(cleanToken);
+            if (tokenOpt.isPresent()) {
+                EnrollmentToken t = tokenOpt.get();
+                if (Boolean.TRUE.equals(t.getRevoked())) {
+                    reason = "Enrollment token has been revoked";
+                } else if (t.getExpiresAt().isBefore(LocalDateTime.now())) {
+                    reason = "Enrollment token has expired";
+                } else if (Boolean.TRUE.equals(t.getUsed()) && (t.getDevice() == null || !t.getDevice().getDeviceId().equals(cleanDeviceId))) {
+                    reason = "Enrollment token has already been used by another device";
+                } else {
+                    tokenValid = true;
+                    organizationId = t.getOrganization() != null ? t.getOrganization().getId() : organizationId;
+                    reason = "Valid enrollment token";
+                }
+            } else if (deviceExists) {
+                // Active pre-migration device still registered in DB
+                tokenValid = true;
+                reason = "Existing registered device";
+            } else {
+                reason = "Invalid or discarded enrollment token";
+            }
+        } else if (deviceExists) {
+            reason = "Device already registered on portal";
+        }
+
+        boolean canReuseExisting = deviceExists;
+
+        return ResponseEntity.ok(new AgentValidationResponse(
+                deviceExists,
+                tokenValid,
+                canReuseExisting,
+                organizationId,
+                labName,
+                reason
+        ));
+    }
+
     // DTO for installer info
     private record InstallerInfo(
             String filename,
@@ -133,5 +202,14 @@ public class InstallerController {
             String bundleUrl,
             String installerUrl,
             boolean mandatory
+    ) {}
+
+    private record AgentValidationResponse(
+            boolean deviceExists,
+            boolean tokenValid,
+            boolean canReuseExisting,
+            Long organizationId,
+            String labName,
+            String reason
     ) {}
 }
