@@ -43,6 +43,12 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
     @Autowired
     @Lazy
     private TerminalWebSocketHandler terminalWebSocketHandler;
+
+    @org.springframework.beans.factory.annotation.Value("${app.agent-latest-version:1.1.0}")
+    private String agentLatestVersion;
+
+    @org.springframework.beans.factory.annotation.Value("${app.agent-bundle-url:https://github.com/rajrishu1401/CampusCompute/archive/refs/heads/main.zip}")
+    private String agentBundleUrl;
     
     public AgentWebSocketHandler(WebSocketSessionManager sessionManager,
                                  DeviceService deviceService,
@@ -119,9 +125,14 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             deviceId, device.getHostname(), 
             device.getOrganization() != null ? device.getOrganization().getCode() : "NONE");
         
-        // Send ACK with device info (including numeric device ID)
+        // Send ACK with device info (including numeric device ID and latest agent version)
         AgentMessage ack = AgentMessage.ack(null);
-        ack.setPayload(Map.of("deviceId", deviceId));
+        ack.setPayload(Map.of(
+            "deviceId", deviceId,
+            "latestAgentVersion", agentLatestVersion,
+            "agentBundleUrl", agentBundleUrl,
+            "mandatoryUpdate", true
+        ));
         sendMessage(session, ack);
     }
     
@@ -174,7 +185,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         log.debug("Processing {} message from device {}", message.getType(), deviceId);
         
         switch (message.getType()) {
-            case HEARTBEAT -> handleHeartbeat(deviceId, message.getPayload());
+            case HEARTBEAT -> handleHeartbeat(session, deviceId, message.getPayload());
             case CONTAINER_CREATED -> handleContainerCreated(message);
             case CONTAINER_FAILED -> handleContainerFailed(message);
             case CONTAINER_STOPPED -> handleContainerStopped(message);
@@ -189,9 +200,9 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
     }
     
     /**
-     * Handle heartbeat from agent
+     * Handle heartbeat from agent and push mandatory OTA update if version is outdated
      */
-    private void handleHeartbeat(Long deviceId, Map<String, Object> metrics) {
+    private void handleHeartbeat(WebSocketSession session, Long deviceId, Map<String, Object> metrics) {
         log.debug("Heartbeat from device {}", deviceId);
         
         // Update last heartbeat timestamp
@@ -200,6 +211,41 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         // Update device metrics if provided
         if (metrics != null && !metrics.isEmpty()) {
             updateDeviceMetrics(deviceId, metrics);
+
+            Object versionObj = metrics.get("agent_version");
+            String reportedVersion = versionObj != null ? versionObj.toString().trim() : null;
+            if (isVersionOlder(reportedVersion, agentLatestVersion)) {
+                Object alreadySent = session.getAttributes().get("updateCommandSentFor");
+                if (!agentLatestVersion.equals(alreadySent)) {
+                    log.info("Device {} running outdated agent v{} (latest v{}). Pushing mandatory UPDATE_AGENT...",
+                        deviceId, reportedVersion != null ? reportedVersion : "unknown", agentLatestVersion);
+                    session.getAttributes().put("updateCommandSentFor", agentLatestVersion);
+                    sendMessage(session, AgentMessage.updateAgent(deviceId, agentLatestVersion, agentBundleUrl, true));
+                }
+            }
+        }
+    }
+
+    private boolean isVersionOlder(String current, String latest) {
+        if (latest == null || latest.isBlank()) {
+            return false;
+        }
+        if (current == null || current.isBlank()) {
+            return true;
+        }
+        try {
+            String[] currParts = current.replaceFirst("^v", "").split("\\.");
+            String[] latestParts = latest.replaceFirst("^v", "").split("\\.");
+            int maxLen = Math.max(currParts.length, latestParts.length);
+            for (int i = 0; i < maxLen; i++) {
+                int c = i < currParts.length ? Integer.parseInt(currParts[i].replaceAll("[^0-9]", "")) : 0;
+                int l = i < latestParts.length ? Integer.parseInt(latestParts[i].replaceAll("[^0-9]", "")) : 0;
+                if (c < l) return true;
+                if (c > l) return false;
+            }
+            return false;
+        } catch (Exception e) {
+            return !current.trim().equals(latest.trim());
         }
     }
     

@@ -15,6 +15,8 @@ from docker_manager import DockerManager
 from system_monitor import SystemMonitor
 from websocket_client import BrokerWebSocketClient
 from terminal_manager import TerminalManager
+from version import AGENT_VERSION
+import updater
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,8 @@ class CampusComputeAgent:
         self.metrics_task = None
         self.container_check_task = None
         self.docker_watchdog_task = None
+        self.update_check_task = None
+        self._update_lock = asyncio.Lock()
     
     async def start(self):
         """Start the agent"""
@@ -93,6 +97,7 @@ class CampusComputeAgent:
         self.metrics_task = asyncio.create_task(self._metrics_loop())
         self.container_check_task = asyncio.create_task(self._container_check_loop())
         self.docker_watchdog_task = asyncio.create_task(self._docker_watchdog_loop())
+        self.update_check_task = asyncio.create_task(self._update_check_loop())
         
         # Connect to broker (this will run in background and auto-reconnect)
         asyncio.create_task(self.ws_client.connect())
@@ -189,7 +194,24 @@ class CampusComputeAgent:
             
             elif message_type == 'ACK':
                 logger.debug("Received ACK from broker")
+                if payload:
+                    latest_ver = payload.get('latestAgentVersion')
+                    bundle_url = payload.get('agentBundleUrl')
+                    if latest_ver and bundle_url and updater.is_newer_version(latest_ver, AGENT_VERSION):
+                        logger.warning(f"Mandatory update available on ACK: v{AGENT_VERSION} -> v{latest_ver}")
+                        asyncio.create_task(self._run_ota_update(latest_ver, bundle_url))
                 return None
+
+            elif message_type == 'UPDATE_AGENT':
+                target_ver = payload.get('version') if payload else None
+                bundle_url = payload.get('bundleUrl') if payload else None
+                logger.warning(f"Received mandatory UPDATE_AGENT from broker: target v{target_ver}")
+                if target_ver and bundle_url and updater.is_newer_version(target_ver, AGENT_VERSION):
+                    asyncio.create_task(self._run_ota_update(target_ver, bundle_url))
+                return {
+                    'type': 'ACK',
+                    'payload': {'message': f'Processing update to {target_ver}'}
+                }
             
             elif message_type == 'STOP_AGENT':
                 reason = payload.get('reason', 'Device deleted from broker by administrator') if payload else 'Device deleted from broker'
@@ -246,6 +268,8 @@ class CampusComputeAgent:
             self.container_check_task.cancel()
         if self.docker_watchdog_task:
             self.docker_watchdog_task.cancel()
+        if self.update_check_task:
+            self.update_check_task.cancel()
         
         # Close WebSocket
         if self.ws_client:
@@ -271,7 +295,7 @@ class CampusComputeAgent:
                 self.ws_client.running = False
 
             # Cancel background tasks immediately
-            for task in [self.heartbeat_task, self.metrics_task, self.container_check_task, self.docker_watchdog_task]:
+            for task in [self.heartbeat_task, self.metrics_task, self.container_check_task, self.docker_watchdog_task, self.update_check_task]:
                 if task and not task.done():
                     task.cancel()
             
@@ -314,6 +338,43 @@ class CampusComputeAgent:
             except Exception as e:
                 logger.error(f"Metrics error: {e}")
     
+    async def _run_ota_update(self, target_version: str, bundle_url: str):
+        """Download, validate, apply OTA update, and restart agent."""
+        if self._update_lock.locked():
+            return
+        async with self._update_lock:
+            try:
+                if not updater.is_newer_version(target_version, AGENT_VERSION):
+                    return
+                updated = await asyncio.to_thread(updater.apply_update, bundle_url, target_version)
+                if updated:
+                    await asyncio.sleep(1)
+                    if self.ws_client:
+                        try:
+                            await self.ws_client.disconnect()
+                        except Exception:
+                            pass
+                    updater.restart_agent_process()
+            except Exception as e:
+                logger.error(f"OTA update to v{target_version} failed: {e}", exc_info=True)
+
+    async def _update_check_loop(self):
+        """Check for mandatory agent updates shortly after startup and every 15 minutes."""
+        await asyncio.sleep(10)
+        broker_url = self.config.get('broker.url', '')
+        while self.running:
+            try:
+                update_info = await asyncio.to_thread(updater.check_for_update, broker_url)
+                if update_info:
+                    target_version, bundle_url = update_info
+                    await self._run_ota_update(target_version, bundle_url)
+                await asyncio.sleep(900)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.debug(f"Periodic update check error: {e}")
+                await asyncio.sleep(900)
+
     async def _docker_watchdog_loop(self):
         """Ensure Docker daemon stays running while the agent is active"""
         while self.running:
@@ -361,7 +422,7 @@ class CampusComputeAgent:
             'disk_used_bytes': metrics['disk']['used_bytes'],
             'container_count': len(self.containers),
             'docker_version': self.docker_manager.get_docker_version(),
-            'agent_version': '1.0.0',
+            'agent_version': AGENT_VERSION,
         }
         
         # Add organization ID if present

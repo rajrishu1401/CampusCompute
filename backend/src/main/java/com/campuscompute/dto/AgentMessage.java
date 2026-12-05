@@ -46,6 +46,7 @@ public class AgentMessage {
         TERMINAL_INPUT,         // Input to container terminal
         TERMINAL_RESIZE,        // Resize terminal dimensions
         STOP_AGENT,             // Request for agent to stop / deregister itself
+        UPDATE_AGENT,           // Mandatory OTA update command for agent
         
         // Bidirectional
         PING,                   // Keepalive ping
@@ -162,6 +163,24 @@ public class AgentMessage {
             deviceId,
             LocalDateTime.now(),
             Map.of("reason", reason != null ? reason : "Device deleted by administrator"),
+            null
+        );
+    }
+
+    /**
+     * Create UPDATE_AGENT message for mandatory OTA self-update
+     */
+    public static AgentMessage updateAgent(Long deviceId, String version, String bundleUrl, boolean mandatory) {
+        return new AgentMessage(
+            MessageType.UPDATE_AGENT,
+            null,
+            deviceId,
+            LocalDateTime.now(),
+            Map.of(
+                "version", version != null ? version : "1.1.0",
+                "bundleUrl", bundleUrl != null ? bundleUrl : "",
+                "mandatory", mandatory
+            ),
             null
         );
     }

@@ -13,6 +13,7 @@ import os
 
 from config import load_config
 from agent import CampusComputeAgent
+from version import AGENT_VERSION
 
 
 # Configure logging (basic console logging first, will be updated after config load)
@@ -29,12 +30,12 @@ logger = logging.getLogger(__name__)
 
 def print_banner():
     """Print startup banner"""
-    banner = """
+    banner = f"""
 ====================================================
           CampusCompute Agent Started                 
      Campus-Aware Cloud Resource Pooling System       
                                                        
-     Agent v1.0.0                                     
+     Agent v{AGENT_VERSION}                                     
 ====================================================
 """
     print(banner)

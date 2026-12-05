@@ -27,6 +27,12 @@ public class InstallerController {
     @Value("${app.installer-download-url:}")
     private String installerDownloadUrl;
 
+    @Value("${app.agent-latest-version:1.1.0}")
+    private String agentLatestVersion;
+
+    @Value("${app.agent-bundle-url:https://github.com/rajrishu1401/CampusCompute/archive/refs/heads/main.zip}")
+    private String agentBundleUrl;
+
     private Path getInstallerPath() {
         Path userDir = Paths.get(System.getProperty("user.dir"));
         // 1. Check relative to user.dir directly
@@ -79,7 +85,7 @@ public class InstallerController {
                         .body(new InstallerInfo(
                                 "CampusCompute-Agent-Installer.exe",
                                 resource.contentLength(),
-                                "1.0.0",
+                                agentLatestVersion,
                                 true
                         ));
             } else if (installerDownloadUrl != null && !installerDownloadUrl.isBlank()) {
@@ -87,7 +93,7 @@ public class InstallerController {
                         .body(new InstallerInfo(
                                 "CampusCompute-Agent-Installer.exe",
                                 0L,
-                                "1.0.0",
+                                agentLatestVersion,
                                 true
                         ));
             } else {
@@ -95,7 +101,7 @@ public class InstallerController {
                         .body(new InstallerInfo(
                                 "CampusCompute-Agent-Installer.exe",
                                 0L,
-                                "1.0.0",
+                                agentLatestVersion,
                                 false
                         ));
             }
@@ -104,11 +110,28 @@ public class InstallerController {
         }
     }
 
+    @GetMapping("/agent-version")
+    public ResponseEntity<AgentVersionInfo> getAgentVersion() {
+        return ResponseEntity.ok(new AgentVersionInfo(
+                agentLatestVersion,
+                agentBundleUrl,
+                installerDownloadUrl != null ? installerDownloadUrl : "",
+                true
+        ));
+    }
+
     // DTO for installer info
     private record InstallerInfo(
             String filename,
             long size,
             String version,
             boolean available
+    ) {}
+
+    private record AgentVersionInfo(
+            String version,
+            String bundleUrl,
+            String installerUrl,
+            boolean mandatory
     ) {}
 }

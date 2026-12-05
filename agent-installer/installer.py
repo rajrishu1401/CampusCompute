@@ -50,14 +50,43 @@ class AgentInstaller:
         self.install_dir = Path("C:/Program Files/CampusCompute")
         self.config_file = self.install_dir / "agent" / "config.yaml"
         
+        # Load existing configuration if re-installing / upgrading
+        existing_cfg = self._load_existing_config()
+        self.is_upgrade = existing_cfg is not None
+        self.existing_lab_name = (existing_cfg or {}).get("lab_name", "Default Lab")
+        self.existing_org_id = (existing_cfg or {}).get("organization_id", 1)
+
+        default_url = (existing_cfg or {}).get("url") or "wss://campuscompute.onrender.com/ws/agent"
+        if "localhost" in default_url or "127.0.0.1" in default_url:
+            default_url = "wss://campuscompute.onrender.com/ws/agent"
+
         # Variables
-        self.token_var = tk.StringVar()
-        self.device_name_var = tk.StringVar(value=socket.gethostname())
-        self.backend_url_var = tk.StringVar(value="wss://campuscompute.onrender.com/ws/agent")
+        self.token_var = tk.StringVar(value=(existing_cfg or {}).get("enrollment_token", ""))
+        self.device_name_var = tk.StringVar(value=(existing_cfg or {}).get("device_id") or socket.gethostname())
+        self.backend_url_var = tk.StringVar(value=default_url)
         self.install_docker_var = tk.BooleanVar(value=True)
         self.install_python_var = tk.BooleanVar(value=True)
         
         self.setup_ui()
+
+    def _load_existing_config(self):
+        """Read existing config.yaml values if already installed so upgrades preserve device & containers"""
+        if not self.config_file.exists():
+            return None
+        try:
+            import re
+            text = self.config_file.read_text(encoding="utf-8", errors="ignore")
+            result = {}
+            for key in ("url", "enrollment_token", "device_id", "lab_name"):
+                m = re.search(rf'^\s*{key}:\s*["\']?([^"\'\r\n#]+)', text, re.MULTILINE)
+                if m:
+                    result[key] = m.group(1).strip()
+            org_m = re.search(r'^\s*organization_id:\s*(\d+)', text, re.MULTILINE)
+            if org_m:
+                result["organization_id"] = int(org_m.group(1))
+            return result if result else None
+        except Exception:
+            return None
         
     def setup_ui(self):
         """Create the installer UI"""
@@ -177,11 +206,16 @@ class AgentInstaller:
         self.progress_bar.grid(row=11, column=0, pady=(10, 5))
         
         # Status label
+        initial_status = (
+            "✓ Existing install detected — will upgrade agent & preserve containers"
+            if self.is_upgrade
+            else "✓ Ready to install - Click 'Install' to begin"
+        )
         self.status_label = tk.Label(
             content_frame,
-            text="✓ Ready to install - Click 'Install' to begin",
+            text=initial_status,
             font=("Arial", 9),
-            fg="gray"
+            fg="#1976d2" if self.is_upgrade else "gray"
         )
         self.status_label.grid(row=12, column=0, pady=(0, 15))
         
@@ -567,8 +601,8 @@ class AgentInstaller:
 device:
   device_id: "{device_name}"
   hostname: "{device_name}"
-  lab_name: "Default Lab"
-  organization_id: 1
+  lab_name: "{self.existing_lab_name}"
+  organization_id: {self.existing_org_id}
 
 docker:
   socket: "npipe:////./pipe/docker_engine"
@@ -775,11 +809,13 @@ class CampusComputeAgent(win32serviceutil.ServiceFramework):
         os.chdir(r"{escaped_agent_dir}")
         
         while not self.stopping:
+            env = os.environ.copy()
+            env["CAMPUSCOMPUTE_SERVICE"] = "1"
             # Start agent process
             self.process = subprocess.Popen([
                 r"{escaped_python_exe}",
                 "src/main.py"
-            ])
+            ], env=env)
             
             # Poll process & service stop event
             while not self.stopping:
@@ -792,6 +828,10 @@ class CampusComputeAgent(win32serviceutil.ServiceFramework):
                     if exit_code == 0:
                         # Clean exit (e.g., STOP_AGENT command from admin) - stop service
                         self.stopping = True
+                        break
+                    if exit_code == 42:
+                        # Mandatory OTA self-update restart requested - relaunch immediately
+                        time.sleep(1)
                         break
                     # Unexpected exit - wait 5s and restart unless stopping
                     stop_rc = win32event.WaitForSingleObject(self.hWaitStop, 5000)
