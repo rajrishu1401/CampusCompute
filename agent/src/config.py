@@ -63,6 +63,23 @@ class Config:
     @property
     def organization_id(self) -> Optional[int]:
         return self.get('device.organization_id')
+
+    @property
+    def device_secret(self) -> Optional[str]:
+        val = self.get('device.device_secret')
+        return str(val).strip() if val else None
+
+    def save_credentials(self, device_secret: str):
+        """Persist permanent device_secret and clear the one-time enrollment_token"""
+        try:
+            self.data.setdefault('device', {})['device_secret'] = device_secret
+            if 'broker' in self.data and isinstance(self.data['broker'], dict):
+                self.data['broker']['enrollment_token'] = ""
+            with open(self.config_path, 'w', encoding='utf-8') as f:
+                yaml.safe_dump(self.data, f, default_flow_style=False, sort_keys=False)
+            logger.info("Saved permanent device_secret and cleared one-time enrollment_token in config.yaml")
+        except Exception as e:
+            logger.error(f"Failed to persist device_secret to config.yaml: {e}")
     
     @property
     def lab_name(self) -> str:

@@ -104,27 +104,26 @@ public class DeviceService {
                 throw new IllegalArgumentException("Enrollment token has expired");
             }
             if (Boolean.TRUE.equals(tokenEntity.getUsed())) {
-                boolean sameDevice = tokenEntity.getDevice() != null
-                    && deviceId.equals(tokenEntity.getDevice().getDeviceId());
-                if (!sameDevice) {
-                    throw new IllegalArgumentException("Enrollment token has already been used by another device");
-                }
+                throw new IllegalArgumentException("Enrollment token has already been used");
             }
             organization = tokenEntity.getOrganization();
-        } else if (existing.isPresent()) {
-            // Backward compatibility: pre-migration active device reconnecting with its legacy config.yaml token
-            log.info("Allowing legacy token reconnect for active device {}", deviceId);
+        } else if (existing.isPresent() && existing.get().getDeviceSecret() == null) {
+            // One-time migration for pre-Option-B active devices without a deviceSecret yet
+            log.info("Migrating active legacy device {} to deviceSecret", deviceId);
             organization = existing.get().getOrganization();
         } else {
             throw new IllegalArgumentException("Invalid or discarded enrollment token");
         }
 
+        String issuedSecret = generateDeviceSecret();
+
         // Check if device already exists
         if (existing.isPresent()) {
-            log.info("Device already registered: {}, updating status", deviceId);
+            log.info("Device already registered: {}, issuing new deviceSecret", deviceId);
             Device device = existing.get();
             device.setStatus(Device.DeviceStatus.ONLINE);
             device.setLastHeartbeat(LocalDateTime.now());
+            device.setDeviceSecret(issuedSecret);
             
             // Update organization if provided and different
             if (organization != null && !organization.equals(device.getOrganization())) {
@@ -133,7 +132,7 @@ public class DeviceService {
             }
             
             Device savedDevice = deviceRepository.save(device);
-            if (tokenEntity != null && !Boolean.TRUE.equals(tokenEntity.getUsed())) {
+            if (tokenEntity != null) {
                 tokenEntity.setUsed(true);
                 tokenEntity.setUsedAt(LocalDateTime.now());
                 tokenEntity.setDevice(savedDevice);
@@ -150,6 +149,7 @@ public class DeviceService {
         newDevice.setStatus(Device.DeviceStatus.ONLINE);
         newDevice.setEnabled(true);
         newDevice.setLastHeartbeat(LocalDateTime.now());
+        newDevice.setDeviceSecret(issuedSecret);
         
         // Assign organization
         if (organization != null) {
@@ -183,6 +183,23 @@ public class DeviceService {
         return saved;
     }
     
+    private String generateDeviceSecret() {
+        return java.util.UUID.randomUUID().toString() + "-" + java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+
+    /**
+     * Ensure an existing device has a permanent deviceSecret (migrating legacy devices if needed)
+     */
+    public String ensureDeviceSecret(Long deviceId) {
+        Device device = deviceRepository.findById(deviceId)
+            .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
+        if (device.getDeviceSecret() == null || device.getDeviceSecret().isBlank()) {
+            device.setDeviceSecret(generateDeviceSecret());
+            deviceRepository.save(device);
+        }
+        return device.getDeviceSecret();
+    }
+
     /**
      * Helper to extract parameter from query string
      */

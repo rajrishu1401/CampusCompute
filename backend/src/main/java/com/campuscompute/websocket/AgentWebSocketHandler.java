@@ -68,9 +68,11 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         String query = session.getUri().getQuery();
         Long deviceId = extractDeviceId(query);
         String enrollmentToken = extractEnrollmentToken(query);
+        String deviceSecret = extractParam(query, "deviceSecret");
         Long organizationId = extractOrganizationId(query);
+        boolean newlyEnrolledOrMigrated = false;
         
-        // If enrollment token is provided, this is a new device registration
+        // If enrollment token is provided, exchange one-time 10-min token for permanent deviceSecret
         if (enrollmentToken != null && !enrollmentToken.isEmpty()) {
             log.info("Enrollment token provided, attempting device registration");
             
@@ -79,13 +81,14 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
                 Device device = deviceService.registerDeviceWithToken(enrollmentToken, query);
                 deviceId = device.getId();
                 organizationId = device.getOrganization() != null ? device.getOrganization().getId() : null;
+                newlyEnrolledOrMigrated = true;
                 
                 log.info("✅ Device registered successfully: {} (ID: {}, Org: {})", 
                     device.getHostname(), deviceId, organizationId);
                 
             } catch (Exception e) {
                 log.error("Failed to register device with token: {}", e.getMessage());
-                session.close(CloseStatus.BAD_DATA.withReason("Invalid enrollment token: " + e.getMessage()));
+                session.close(CloseStatus.POLICY_VIOLATION.withReason("Invalid enrollment token: " + e.getMessage()));
                 return;
             }
         }
@@ -102,6 +105,23 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             log.error("Device {} not found, closing connection", deviceId);
             session.close(CloseStatus.POLICY_VIOLATION.withReason("Device not found or removed"));
             return;
+        }
+
+        // Authenticate returning devices via permanent deviceSecret (skip if just enrolled via token)
+        if (!newlyEnrolledOrMigrated) {
+            String storedSecret = device.getDeviceSecret();
+            if (storedSecret != null && !storedSecret.isBlank()) {
+                if (deviceSecret == null || !storedSecret.equals(deviceSecret)) {
+                    log.error("Invalid or missing deviceSecret for device {}", deviceId);
+                    session.close(CloseStatus.POLICY_VIOLATION.withReason("Invalid or revoked device credentials"));
+                    return;
+                }
+            } else {
+                // Pre-Option-B active device migrating automatically on reconnect
+                deviceService.ensureDeviceSecret(deviceId);
+                device = deviceService.getDeviceById(deviceId).orElse(device);
+                newlyEnrolledOrMigrated = true;
+            }
         }
         
         // Verify organization context if provided
@@ -125,14 +145,17 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             deviceId, device.getHostname(), 
             device.getOrganization() != null ? device.getOrganization().getCode() : "NONE");
         
-        // Send ACK with device info (including numeric device ID and latest agent version)
+        // Send ACK with device info (including numeric device ID, deviceSecret when issued, and latest agent version)
         AgentMessage ack = AgentMessage.ack(null);
-        ack.setPayload(Map.of(
-            "deviceId", deviceId,
-            "latestAgentVersion", agentLatestVersion,
-            "agentBundleUrl", agentBundleUrl,
-            "mandatoryUpdate", true
-        ));
+        java.util.Map<String, Object> ackPayload = new java.util.HashMap<>();
+        ackPayload.put("deviceId", deviceId);
+        ackPayload.put("latestAgentVersion", agentLatestVersion);
+        ackPayload.put("agentBundleUrl", agentBundleUrl);
+        ackPayload.put("mandatoryUpdate", true);
+        if (newlyEnrolledOrMigrated && device.getDeviceSecret() != null) {
+            ackPayload.put("deviceSecret", device.getDeviceSecret());
+        }
+        ack.setPayload(ackPayload);
         sendMessage(session, ack);
     }
     
@@ -496,6 +519,20 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         return null;
     }
     
+    private String extractParam(String query, String paramName) {
+        if (query == null || query.isEmpty()) {
+            return null;
+        }
+        String[] params = query.split("&");
+        for (String param : params) {
+            int eqIdx = param.indexOf('=');
+            if (eqIdx > 0 && paramName.equals(param.substring(0, eqIdx))) {
+                return param.substring(eqIdx + 1);
+            }
+        }
+        return null;
+    }
+
     /**
      * Extract enrollment token from query string
      */

@@ -88,6 +88,9 @@ public class Device {
     @Column
     private String dockerVersion;
 
+    @Column(length = 128)
+    private String deviceSecret; // Per-device secret issued after one-time enrollment token exchange
+
     @Column(nullable = false)
     private Boolean enabled = true;
 

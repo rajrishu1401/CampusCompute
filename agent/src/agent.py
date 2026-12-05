@@ -89,7 +89,9 @@ class CampusComputeAgent:
             message_handler=self._handle_broker_message,
             enrollment_token=enrollment_token,
             organization_id=organization_id,
-            on_deregistered=self._on_device_removed
+            on_deregistered=self._on_device_removed,
+            device_secret=self.config.device_secret,
+            on_credentials_issued=self.config.save_credentials
         )
         
         # Start background tasks

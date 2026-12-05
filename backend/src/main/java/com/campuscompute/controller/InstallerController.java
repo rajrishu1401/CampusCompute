@@ -135,10 +135,12 @@ public class InstallerController {
     @GetMapping("/validate-agent")
     public ResponseEntity<AgentValidationResponse> validateAgent(
             @RequestParam(required = false, defaultValue = "") String deviceId,
-            @RequestParam(required = false, defaultValue = "") String enrollmentToken
+            @RequestParam(required = false, defaultValue = "") String enrollmentToken,
+            @RequestParam(required = false, defaultValue = "") String deviceSecret
     ) {
         String cleanDeviceId = deviceId != null ? deviceId.trim() : "";
         String cleanToken = enrollmentToken != null ? enrollmentToken.trim() : "";
+        String cleanSecret = deviceSecret != null ? deviceSecret.trim() : "";
 
         Optional<Device> deviceOpt = !cleanDeviceId.isEmpty()
                 ? deviceRepository.findByDeviceId(cleanDeviceId)
@@ -147,6 +149,10 @@ public class InstallerController {
         boolean deviceExists = deviceOpt.isPresent();
         Long organizationId = deviceOpt.map(d -> d.getOrganization() != null ? d.getOrganization().getId() : null).orElse(null);
         String labName = deviceOpt.map(Device::getLabName).orElse(null);
+
+        boolean secretMatches = deviceOpt
+                .map(d -> d.getDeviceSecret() == null || d.getDeviceSecret().isBlank() || d.getDeviceSecret().equals(cleanSecret))
+                .orElse(false);
 
         boolean tokenValid = false;
         String reason = "No token provided";
@@ -158,26 +164,24 @@ public class InstallerController {
                 if (Boolean.TRUE.equals(t.getRevoked())) {
                     reason = "Enrollment token has been revoked";
                 } else if (t.getExpiresAt().isBefore(LocalDateTime.now())) {
-                    reason = "Enrollment token has expired";
-                } else if (Boolean.TRUE.equals(t.getUsed()) && (t.getDevice() == null || !t.getDevice().getDeviceId().equals(cleanDeviceId))) {
-                    reason = "Enrollment token has already been used by another device";
+                    reason = "Enrollment token has expired (valid for 10 minutes)";
+                } else if (Boolean.TRUE.equals(t.getUsed())) {
+                    reason = "Enrollment token has already been used";
                 } else {
                     tokenValid = true;
                     organizationId = t.getOrganization() != null ? t.getOrganization().getId() : organizationId;
                     reason = "Valid enrollment token";
                 }
-            } else if (deviceExists) {
-                // Active pre-migration device still registered in DB
-                tokenValid = true;
-                reason = "Existing registered device";
             } else {
                 reason = "Invalid or discarded enrollment token";
             }
+        } else if (deviceExists && secretMatches) {
+            reason = "Device authenticated with existing credentials";
         } else if (deviceExists) {
-            reason = "Device already registered on portal";
+            reason = "Existing device credentials mismatch or revoked";
         }
 
-        boolean canReuseExisting = deviceExists;
+        boolean canReuseExisting = deviceExists && secretMatches;
 
         return ResponseEntity.ok(new AgentValidationResponse(
                 deviceExists,

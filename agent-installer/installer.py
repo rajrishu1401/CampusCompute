@@ -56,6 +56,7 @@ class AgentInstaller:
         self.is_upgrade = (existing_cfg is not None) or self.service_exists
         self.existing_lab_name = (existing_cfg or {}).get("lab_name", "Default Lab")
         self.existing_org_id = (existing_cfg or {}).get("organization_id", 1)
+        self.existing_device_secret = (existing_cfg or {}).get("device_secret", "")
 
         default_url = (existing_cfg or {}).get("url") or "wss://campuscompute.onrender.com/ws/agent"
         if "localhost" in default_url or "127.0.0.1" in default_url:
@@ -68,13 +69,14 @@ class AgentInstaller:
         self.install_docker_var = tk.BooleanVar(value=True)
         self.install_python_var = tk.BooleanVar(value=True)
 
-        # If local install exists, verify with portal that device/token was not discarded
+        # If local install exists, verify with portal that device/secret was not revoked/deleted
         self.was_discarded = False
         if self.is_upgrade:
             portal_state = self._validate_with_portal(
                 self.backend_url_var.get(),
                 self.device_name_var.get(),
-                self.token_var.get()
+                self.token_var.get(),
+                self.existing_device_secret
             )
             if portal_state is not None:
                 if portal_state.get("canReuseExisting"):
@@ -83,10 +85,11 @@ class AgentInstaller:
                     if portal_state.get("labName"):
                         self.existing_lab_name = portal_state["labName"]
                 else:
-                    # Device was removed & token discarded on portal -> wipe stale local config & require fresh token
+                    # Device was removed & credentials discarded on portal -> wipe stale local config & require fresh token
                     self.was_discarded = True
                     self.is_upgrade = False
                     self.token_var.set("")
+                    self.existing_device_secret = ""
                     try:
                         if self.config_file.exists():
                             self.config_file.unlink()
@@ -105,8 +108,8 @@ class AgentInstaller:
             url = "http://" + url[len("ws://"):]
         return url
 
-    def _validate_with_portal(self, broker_url, device_id, token):
-        """Check with backend /api/installer/validate-agent whether device/token is valid. Returns dict or None if offline."""
+    def _validate_with_portal(self, broker_url, device_id, token, device_secret=""):
+        """Check with backend /api/installer/validate-agent whether device/token/secret is valid."""
         try:
             import urllib.parse
             http_base = self._derive_http_base(broker_url)
@@ -115,10 +118,11 @@ class AgentInstaller:
             qs = urllib.parse.urlencode({
                 "deviceId": (device_id or "").strip(),
                 "enrollmentToken": (token or "").strip(),
+                "deviceSecret": (device_secret or "").strip(),
             })
             req = urllib.request.Request(
                 f"{http_base}/api/installer/validate-agent?{qs}",
-                headers={"User-Agent": "CampusComputeInstaller/1.1.1"}
+                headers={"User-Agent": "CampusComputeInstaller/1.2.0"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status == 200:
@@ -171,7 +175,7 @@ class AgentInstaller:
             import re
             text = self.config_file.read_text(encoding="utf-8", errors="ignore")
             result = {}
-            for key in ("url", "enrollment_token", "device_id", "lab_name"):
+            for key in ("url", "enrollment_token", "device_id", "lab_name", "device_secret"):
                 m = re.search(rf'^\s*{key}:\s*["\']?([^"\'\r\n#]+)', text, re.MULTILINE)
                 if m:
                     result[key] = m.group(1).strip()
@@ -701,16 +705,18 @@ class AgentInstaller:
 
         device_name = self.device_name_var.get().strip() or socket.gethostname()
         token = self.token_var.get().strip()
+        secret = (self.existing_device_secret or "").strip() if self.is_upgrade else ""
 
         config_content = f"""broker:
   url: "{broker_url}"
-  enrollment_token: "{token}"
+  enrollment_token: "{"" if secret else token}"
 
 device:
   device_id: "{device_name}"
   hostname: "{device_name}"
   lab_name: "{self.existing_lab_name}"
   organization_id: {self.existing_org_id}
+  device_secret: "{secret}"
 
 docker:
   socket: "npipe:////./pipe/docker_engine"
@@ -1081,7 +1087,12 @@ if __name__ == '__main__':
                 messagebox.showerror("Error", "Please enter an enrollment token")
                 return
 
-            portal_state = self._validate_with_portal(entered_url, entered_device, entered_token)
+            portal_state = self._validate_with_portal(
+                entered_url,
+                entered_device,
+                entered_token,
+                self.existing_device_secret
+            )
             if portal_state is not None:
                 if not portal_state.get("canReuseExisting") and not portal_state.get("tokenValid"):
                     reason = portal_state.get("reason") or "Invalid or discarded enrollment token"

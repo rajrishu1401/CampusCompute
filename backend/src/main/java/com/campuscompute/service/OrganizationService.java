@@ -154,7 +154,7 @@ public class OrganizationService {
         Organization org = getOrganizationById(organizationId);
 
         String token = UUID.randomUUID().toString();
-        LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
+        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(10);
 
         EnrollmentToken enrollmentToken = new EnrollmentToken();
         enrollmentToken.setToken(token);
@@ -616,9 +616,11 @@ public class OrganizationService {
             });
         }
 
-        // Discard/delete enrollment tokens associated with this device so they can never be reused
+        // Clear device secret & discard enrollment tokens so neither can ever be reused
+        device.setDeviceSecret(null);
+        deviceRepository.save(device);
         enrollmentTokenRepository.deleteByDeviceId(deviceId);
-        log.info("Discarded enrollment token(s) for deleted device {}", deviceId);
+        log.info("Discarded enrollment token(s) and cleared device secret for deleted device {}", deviceId);
 
         deviceRepository.delete(device);
         log.info("✅ Device {} (ID: {}) successfully deleted from organization {}", device.getHostname(), deviceId, organizationId);

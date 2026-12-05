@@ -329,7 +329,7 @@ function Devices() {
           <Alert severity="warning" sx={{ mt: 3 }}>
             This token will expire on {enrollmentToken?.expiresAt 
               ? new Date(enrollmentToken.expiresAt).toLocaleString()
-              : '24 hours'
+              : '10 minutes'
             } and can only be used once.
           </Alert>
 

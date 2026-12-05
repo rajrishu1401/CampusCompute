@@ -18,7 +18,9 @@ class BrokerWebSocketClient:
     
     def __init__(self, broker_url: str, device_id, message_handler: Callable, 
                  enrollment_token: Optional[str] = None, organization_id: Optional[int] = None,
-                 on_deregistered: Optional[Callable] = None):
+                 on_deregistered: Optional[Callable] = None,
+                 device_secret: Optional[str] = None,
+                 on_credentials_issued: Optional[Callable] = None):
         """
         Initialize WebSocket client
         
@@ -26,9 +28,11 @@ class BrokerWebSocketClient:
             broker_url: WebSocket URL (e.g., ws://localhost:8081/ws/agent)
             device_id: Device ID for this agent (can be string or int)
             message_handler: Async function to handle incoming messages
-            enrollment_token: Optional enrollment token for first-time registration
+            enrollment_token: Optional one-time enrollment token for first-time registration
             organization_id: Optional organization ID
-            on_deregistered: Optional callback (async or sync) called when broker permanently removes/rejects device
+            on_deregistered: Optional callback called when broker permanently removes/rejects device
+            device_secret: Permanent per-device secret issued after one-time enrollment
+            on_credentials_issued: Optional callback(device_secret) invoked when broker issues a secret
         """
         self.broker_url = broker_url
         self.device_id = device_id  # Can be string initially, will become int after enrollment
@@ -36,6 +40,8 @@ class BrokerWebSocketClient:
         self.enrollment_token = enrollment_token
         self.organization_id = organization_id
         self.on_deregistered = on_deregistered
+        self.device_secret = device_secret
+        self.on_credentials_issued = on_credentials_issued
         self.websocket: Optional[websockets.WebSocketClientProtocol] = None
         self.connected = False
         self.enrolled = False  # Track if device is enrolled
@@ -54,6 +60,8 @@ class BrokerWebSocketClient:
             "device not found",
             "not registered",
             "invalid enrollment token",
+            "enrollment token has",
+            "invalid or revoked device credentials",
             "organization mismatch",
             "device deleted",
             "deregistered"
@@ -89,10 +97,12 @@ class BrokerWebSocketClient:
                 # Build URL with deviceId query param
                 url = f"{self.broker_url}?deviceId={self.device_id}"
                 
-                # Add enrollment token if present
-                if self.enrollment_token and not self.enrolled:
+                # Authenticate with permanent device_secret if issued, else one-time enrollment token
+                if self.device_secret:
+                    url += f"&deviceSecret={self.device_secret}"
+                elif self.enrollment_token and not self.enrolled:
                     url += f"&enrollmentToken={self.enrollment_token}"
-                    logger.info(f"Connecting with enrollment token: {self.enrollment_token[:8]}...")
+                    logger.info(f"Connecting with one-time enrollment token: {self.enrollment_token[:8]}...")
                 
                 # Add organization ID if present
                 if self.organization_id:
@@ -250,12 +260,24 @@ class BrokerWebSocketClient:
         logger.info(f"Received {message_type} message from broker")
         logger.debug(f"Message data: {data}")
         
-        # Handle ACK message - may contain device ID after enrollment
-        if message_type == 'ACK' and payload and 'deviceId' in payload:
-            numeric_device_id = payload.get('deviceId')
-            if numeric_device_id and isinstance(numeric_device_id, int):
-                logger.info(f"Received numeric device ID from broker: {numeric_device_id}")
-                self.device_id = numeric_device_id
+        # Handle ACK message - may contain device ID and permanent deviceSecret after enrollment
+        if message_type == 'ACK' and payload:
+            if 'deviceId' in payload:
+                numeric_device_id = payload.get('deviceId')
+                if numeric_device_id and isinstance(numeric_device_id, int):
+                    logger.info(f"Received numeric device ID from broker: {numeric_device_id}")
+                    self.device_id = numeric_device_id
+            issued_secret = payload.get('deviceSecret')
+            if issued_secret:
+                self.device_secret = issued_secret
+                self.enrollment_token = None
+                self.enrolled = True
+                logger.info("[SUCCESS] Exchanged enrollment token for permanent device_secret")
+                if self.on_credentials_issued:
+                    try:
+                        self.on_credentials_issued(issued_secret)
+                    except Exception as ce:
+                        logger.error(f"Error saving device_secret: {ce}")
         
         # Route to message handler
         try:
