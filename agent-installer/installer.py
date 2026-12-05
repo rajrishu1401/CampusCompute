@@ -43,7 +43,7 @@ class AgentInstaller:
         
         self.root = tk.Tk()
         self.root.title("CampusCompute Agent Installer")
-        self.root.geometry("600x610")
+        self.root.geometry("600x540")
         self.root.resizable(False, False)
         
         # Installation paths
@@ -58,9 +58,17 @@ class AgentInstaller:
         self.existing_org_id = (existing_cfg or {}).get("organization_id", 1)
         self.existing_device_secret = (existing_cfg or {}).get("device_secret", "")
 
-        default_url = (existing_cfg or {}).get("url") or "wss://campuscompute.onrender.com/ws/agent"
-        if "localhost" in default_url or "127.0.0.1" in default_url:
-            default_url = "wss://campuscompute.onrender.com/ws/agent"
+        # Always use the hosted Render backend automatically (optional env/CLI override for local dev)
+        cli_url = ""
+        if "--broker-url" in sys.argv:
+            idx = sys.argv.index("--broker-url")
+            if idx + 1 < len(sys.argv):
+                cli_url = sys.argv[idx + 1].strip()
+        default_url = (
+            cli_url
+            or os.environ.get("CAMPUSCOMPUTE_BROKER_URL", "").strip()
+            or "wss://campuscompute.onrender.com/ws/agent"
+        )
 
         # Variables
         self.token_var = tk.StringVar(value=(existing_cfg or {}).get("enrollment_token", ""))
@@ -71,6 +79,7 @@ class AgentInstaller:
 
         # If local install exists, verify with portal that device/secret was not revoked/deleted
         self.was_discarded = False
+        self.needs_relink = False
         if self.is_upgrade:
             portal_state = self._validate_with_portal(
                 self.backend_url_var.get(),
@@ -84,6 +93,12 @@ class AgentInstaller:
                         self.existing_org_id = portal_state["organizationId"]
                     if portal_state.get("labName"):
                         self.existing_lab_name = portal_state["labName"]
+                elif portal_state.get("deviceExists"):
+                    # Device still exists on portal, but local secret is missing or mismatched
+                    self.needs_relink = True
+                    self.is_upgrade = False
+                    self.token_var.set("")
+                    self.existing_device_secret = ""
                 else:
                     # Device was removed & credentials discarded on portal -> wipe stale local config & require fresh token
                     self.was_discarded = True
@@ -122,7 +137,7 @@ class AgentInstaller:
             })
             req = urllib.request.Request(
                 f"{http_base}/api/installer/validate-agent?{qs}",
-                headers={"User-Agent": "CampusComputeInstaller/1.2.0"}
+                headers={"User-Agent": "CampusComputeInstaller/1.2.1"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status == 200:
@@ -261,47 +276,33 @@ class AgentInstaller:
             font=("Arial", 10)
         ).grid(row=4, column=0, pady=(0, 15), ipady=5)
         
-        # Backend URL (advanced)
-        tk.Label(
-            content_frame,
-            text="Backend URL (advanced):",
-            font=("Arial", 10, "bold")
-        ).grid(row=5, column=0, sticky=tk.W, pady=(0, 5))
-        
-        tk.Entry(
-            content_frame,
-            textvariable=self.backend_url_var,
-            width=60,
-            font=("Arial", 10)
-        ).grid(row=6, column=0, pady=(0, 15), ipady=5)
-        
-        # Installation options
+        # Installation options (Backend URL is built-in automatically)
         tk.Label(
             content_frame,
             text="Automatic Installation (Recommended):",
             font=("Arial", 10, "bold")
-        ).grid(row=7, column=0, sticky=tk.W, pady=(0, 5))
+        ).grid(row=5, column=0, sticky=tk.W, pady=(0, 5))
         
         tk.Checkbutton(
             content_frame,
             text="✓ Automatically install Docker Desktop if needed (~500 MB, requires restart)",
             variable=self.install_docker_var,
             font=("Arial", 9)
-        ).grid(row=8, column=0, sticky=tk.W)
+        ).grid(row=6, column=0, sticky=tk.W)
         
         tk.Checkbutton(
             content_frame,
             text="✓ Automatically install Python 3.13 if needed (~25 MB)",
             variable=self.install_python_var,
             font=("Arial", 9)
-        ).grid(row=9, column=0, sticky=tk.W, pady=(0, 5))
+        ).grid(row=7, column=0, sticky=tk.W, pady=(0, 5))
         
         tk.Label(
             content_frame,
             text="Recommended: Keep both options checked for fully automated installation",
             font=("Arial", 8),
             fg="green"
-        ).grid(row=10, column=0, sticky=tk.W, pady=(0, 15))
+        ).grid(row=8, column=0, sticky=tk.W, pady=(0, 15))
         
         # Progress bar
         self.progress_var = tk.DoubleVar()
@@ -311,12 +312,15 @@ class AgentInstaller:
             maximum=100,
             length=560
         )
-        self.progress_bar.grid(row=11, column=0, pady=(10, 5))
+        self.progress_bar.grid(row=9, column=0, pady=(10, 5))
         
         # Status label
         if self.was_discarded:
             initial_status = "⚠ Previous device was removed — enter a new Enrollment Token to re-enroll"
             status_color = "#d32f2f"
+        elif self.needs_relink:
+            initial_status = "ℹ Device is registered on portal — enter a fresh Enrollment Token to link this PC"
+            status_color = "#1976d2"
         elif self.is_upgrade:
             initial_status = "✓ Existing agent detected — click 'Update & Restart' (no token needed)"
             status_color = "#1976d2"
@@ -329,11 +333,11 @@ class AgentInstaller:
             font=("Arial", 9),
             fg=status_color
         )
-        self.status_label.grid(row=12, column=0, pady=(0, 15))
+        self.status_label.grid(row=10, column=0, pady=(0, 15))
         
         # Buttons
         button_frame = tk.Frame(content_frame)
-        button_frame.grid(row=13, column=0)
+        button_frame.grid(row=11, column=0)
         
         self.install_button = tk.Button(
             button_frame,

@@ -86,7 +86,7 @@ app:
   backend-url: ${BACKEND_URL:http://localhost:8081}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   installer-download-url: ${INSTALLER_DOWNLOAD_URL:}
-  agent-latest-version: ${AGENT_LATEST_VERSION:1.2.0}
+  agent-latest-version: ${AGENT_LATEST_VERSION:1.2.1}
   agent-bundle-url: ${AGENT_BUNDLE_URL:https://github.com/rajrishu1401/CampusCompute/archive/refs/heads/main.zip}
   
   # Organization settings

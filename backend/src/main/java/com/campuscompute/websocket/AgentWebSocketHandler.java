@@ -69,6 +69,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         Long deviceId = extractDeviceId(query);
         String enrollmentToken = extractEnrollmentToken(query);
         String deviceSecret = extractParam(query, "deviceSecret");
+        boolean supportsSecret = "1".equals(extractParam(query, "supportsSecret"));
         Long organizationId = extractOrganizationId(query);
         boolean newlyEnrolledOrMigrated = false;
         
@@ -116,8 +117,8 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
                     session.close(CloseStatus.POLICY_VIOLATION.withReason("Invalid or revoked device credentials"));
                     return;
                 }
-            } else {
-                // Pre-Option-B active device migrating automatically on reconnect
+            } else if (supportsSecret) {
+                // Pre-Option-B active device migrating automatically once agent supports deviceSecret persistence
                 deviceService.ensureDeviceSecret(deviceId);
                 device = deviceService.getDeviceById(deviceId).orElse(device);
                 newlyEnrolledOrMigrated = true;

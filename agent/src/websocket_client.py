@@ -94,8 +94,8 @@ class BrokerWebSocketClient:
         
         while self.running:
             try:
-                # Build URL with deviceId query param
-                url = f"{self.broker_url}?deviceId={self.device_id}"
+                # Build URL with deviceId query param & advertise permanent secret support
+                url = f"{self.broker_url}?deviceId={self.device_id}&supportsSecret=1"
                 
                 # Authenticate with permanent device_secret if issued, else one-time enrollment token
                 if self.device_secret:
