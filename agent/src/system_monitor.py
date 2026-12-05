@@ -4,8 +4,11 @@ System resource monitoring for CampusCompute Agent
 
 import psutil
 import platform
+import logging
 from typing import Dict, Any
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 
 class SystemMonitor:
@@ -82,22 +85,41 @@ class SystemMonitor:
         }
     
     def is_resource_available(self, cpu_cores: int, ram_bytes: int) -> bool:
-        """Check if requested resources are available"""
+        """Check if requested resources are within host hardware limits and safe headroom"""
         cpu_info = self.get_cpu_info()
         mem_info = self.get_memory_info()
-        
-        # Check if CPU is not overloaded
-        if cpu_info['current_load_percent'] > 80:
-            return False
-        
-        # Check if enough CPU cores
+
+        # Check physical hardware bounds (scheduler already enforces org/device quota)
         if cpu_cores > cpu_info['total_cores']:
+            logger.warning(
+                f"Requested {cpu_cores} CPU cores exceeds host total {cpu_info['total_cores']}"
+            )
             return False
-        
-        # Check if enough RAM available
-        if ram_bytes > mem_info['available_bytes']:
+
+        if ram_bytes > mem_info['total_bytes']:
+            logger.warning(
+                f"Requested {ram_bytes / (1024**3):.2f} GB RAM exceeds host total "
+                f"{mem_info['total_bytes'] / (1024**3):.2f} GB"
+            )
             return False
-        
+
+        # Reject only under severe CPU saturation
+        if cpu_info['current_load_percent'] > 95:
+            logger.warning(
+                f"Host CPU severely loaded ({cpu_info['current_load_percent']:.1f}% > 95%)"
+            )
+            return False
+
+        # On Windows/WSL2 Docker Desktop, mem.available reflects host cache/VM reservation while
+        # Docker mem_limit is a cgroup ceiling (not pre-allocated RAM). Require minimal headroom (256 MB).
+        min_headroom_bytes = 256 * 1024 * 1024
+        if mem_info['available_bytes'] < min_headroom_bytes:
+            logger.warning(
+                f"Host critically low on available RAM: "
+                f"{mem_info['available_bytes'] / (1024**2):.0f} MB available (< 256 MB headroom)"
+            )
+            return False
+
         return True
 
 

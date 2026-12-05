@@ -3,10 +3,13 @@ Configuration loader for CampusCompute Agent
 """
 
 import os
+import logging
 import yaml
 import socket
 from pathlib import Path
 from typing import Dict, Any, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class Config:
