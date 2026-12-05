@@ -21,10 +21,14 @@ import {
   TextField,
   Grid,
   IconButton,
+  Divider,
+  Link as MuiLink,
 } from '@mui/material';
-import { Add, PlayArrow, Stop, Delete, Terminal } from '@mui/icons-material';
+import { Add, PlayArrow, Stop, Delete, Terminal, Public, Download, ContentCopy, OpenInNew, Close } from '@mui/icons-material';
 import StudentLayout from '../../components/StudentLayout';
 import { containerService } from '../../services/container';
+import { API_ORIGIN } from '../../services/api';
+import { buildTcpBridgeScript } from '../../utils/tunnelClient';
 
 function Containers() {
   const navigate = useNavigate();
@@ -41,7 +45,14 @@ function Containers() {
     ramBytes: 1 * 1024 * 1024 * 1024, // 1GB in bytes
     diskBytes: 10 * 1024 * 1024 * 1024, // 10GB in bytes
     lifetimeMs: 4 * 60 * 60 * 1000, // 4 hours in milliseconds
+    portsText: '',
+    command: '',
+    envText: '',
   });
+  const [accessContainerId, setAccessContainerId] = useState(null);
+  const [targetPort, setTargetPort] = useState('80');
+  const [exposing, setExposing] = useState(false);
+  const [accessError, setAccessError] = useState('');
 
   useEffect(() => {
     fetchContainers();
@@ -74,12 +85,117 @@ function Containers() {
     }
   };
 
+  const parseJsonMap = (raw) => {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const handleOpenAccessDialog = (container) => {
+    const portMappings = parseJsonMap(container.portMappingsJson);
+    const firstPort = Object.keys(portMappings)[0] || (container.exposedPortsCsv || '').split(',')[0]?.trim() || '80';
+    setTargetPort(firstPort);
+    setAccessError('');
+    setAccessContainerId(container.id);
+  };
+
+  const handleExposeWebPort = async () => {
+    const portNum = parseInt(targetPort, 10);
+    if (!portNum || portNum < 1 || portNum > 65535) {
+      setAccessError('Enter a valid port between 1 and 65535');
+      return;
+    }
+    setExposing(true);
+    setAccessError('');
+    try {
+      const res = await containerService.exposePort(accessContainerId, portNum);
+      if (res.success) {
+        await fetchContainers(false);
+      } else {
+        setAccessError(res.message || 'Failed to expose port');
+      }
+    } catch (err) {
+      setAccessError(err.response?.data?.message || 'Failed to open public tunnel');
+    } finally {
+      setExposing(false);
+    }
+  };
+
+  const handleCloseWebTunnel = async (port) => {
+    setAccessError('');
+    try {
+      await containerService.closeExposedPort(accessContainerId, port);
+      await fetchContainers(false);
+    } catch (err) {
+      setAccessError(err.response?.data?.message || 'Failed to close tunnel');
+    }
+  };
+
+  const handleDownloadTcpBridge = (container, port) => {
+    const portNum = parseInt(port, 10);
+    if (!portNum || portNum < 1 || portNum > 65535) {
+      setAccessError('Enter a valid port between 1 and 65535');
+      return;
+    }
+    const token = localStorage.getItem('token') || '';
+    const origin = API_ORIGIN || window.location.origin;
+    const wsOrigin = origin.replace(/^http/i, 'ws').replace(/\/+$/, '');
+    const wsUrl = `${wsOrigin}/ws/tunnel/${container.id}/${portNum}?token=${encodeURIComponent(token)}`;
+    const script = buildTcpBridgeScript({
+      wsUrl,
+      remotePort: portNum,
+      localPort: portNum,
+      containerName: container.containerName,
+    });
+    const blob = new Blob([script], { type: 'text/x-python' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cc_tunnel_${portNum}.py`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleCreateContainer = async () => {
     setCreating(true);
     setError('');
     setSuccess('');
     try {
-      const response = await containerService.createContainer(newContainer);
+      const ports = (newContainer.portsText || '')
+        .split(/[,\s]+/)
+        .map((p) => parseInt(p.trim(), 10))
+        .filter((p) => !Number.isNaN(p) && p >= 1 && p <= 65535);
+
+      const environment = {};
+      (newContainer.envText || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line && line.includes('='))
+        .forEach((line) => {
+          const idx = line.indexOf('=');
+          const k = line.slice(0, idx).trim();
+          const v = line.slice(idx + 1).trim();
+          if (k) environment[k] = v;
+        });
+
+      const payload = {
+        image: newContainer.image,
+        cpuCores: newContainer.cpuCores,
+        ramBytes: newContainer.ramBytes,
+        diskBytes: newContainer.diskBytes,
+        lifetimeMs: newContainer.lifetimeMs,
+        ...(ports.length > 0 ? { ports } : {}),
+        ...(Object.keys(environment).length > 0 ? { environment } : {}),
+        ...(newContainer.command?.trim() ? { command: newContainer.command.trim() } : {}),
+      };
+
+      const response = await containerService.createContainer(payload);
       if (response.success) {
         setCreateDialog(false);
         setSuccess('Container created successfully');
@@ -89,6 +205,9 @@ function Containers() {
           ramBytes: 1 * 1024 * 1024 * 1024,
           diskBytes: 10 * 1024 * 1024 * 1024,
           lifetimeMs: 4 * 60 * 60 * 1000,
+          portsText: '',
+          command: '',
+          envText: '',
         });
         fetchContainers(false);
       } else {
@@ -297,6 +416,15 @@ function Containers() {
                         </IconButton>
                         <IconButton
                           size="small"
+                          color="secondary"
+                          onClick={() => handleOpenAccessDialog(container)}
+                          title="Ports & Public Access"
+                          disabled={actionLoading !== null}
+                        >
+                          <Public />
+                        </IconButton>
+                        <IconButton
+                          size="small"
                           color="warning"
                           onClick={() => handleStopContainer(container.id)}
                           title="Stop"
@@ -391,6 +519,37 @@ function Containers() {
                 inputProps={{ min: 1, max: 8 }}
               />
             </Grid>
+            <Grid item xs={12}>
+              <TextField
+                fullWidth
+                label="Exposed Ports (optional)"
+                placeholder="e.g., 80, 3000, 8000, 5432"
+                value={newContainer.portsText}
+                onChange={(e) => setNewContainer({ ...newContainer, portsText: e.target.value })}
+                helperText="Dockerfile EXPOSE ports are published automatically; list extra ports here if needed."
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                fullWidth
+                label="Startup Command (optional)"
+                placeholder="Leave blank to run the Docker image's default service"
+                value={newContainer.command}
+                onChange={(e) => setNewContainer({ ...newContainer, command: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                fullWidth
+                multiline
+                minRows={2}
+                label="Environment Variables (optional)"
+                placeholder={"POSTGRES_PASSWORD=mysecret\nNODE_ENV=production"}
+                value={newContainer.envText}
+                onChange={(e) => setNewContainer({ ...newContainer, envText: e.target.value })}
+                helperText="One KEY=VALUE per line"
+              />
+            </Grid>
           </Grid>
         </DialogContent>
         <DialogActions>
@@ -404,6 +563,129 @@ function Containers() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Ports & Anywhere Access Dialog */}
+      {(() => {
+        const activeContainer = containers.find((c) => c.id === accessContainerId);
+        const portMappings = parseJsonMap(activeContainer?.portMappingsJson);
+        const serviceUrls = parseJsonMap(activeContainer?.serviceUrlsJson);
+        const lanIp = activeContainer?.device?.ipAddress;
+
+        return (
+          <Dialog
+            open={Boolean(activeContainer)}
+            onClose={() => !exposing && setAccessContainerId(null)}
+            maxWidth="sm"
+            fullWidth
+          >
+            <DialogTitle sx={{ fontWeight: 'bold' }}>
+              Ports & Remote Access — {activeContainer?.image}
+            </DialogTitle>
+            <DialogContent>
+              {accessError && <Alert severity="error" sx={{ mb: 2 }}>{accessError}</Alert>}
+
+              <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                Published Container Ports
+              </Typography>
+              {Object.keys(portMappings).length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  No published ports recorded yet. Include ports in <strong>Exposed Ports</strong> when creating a container (or use an image with <code>EXPOSE</code>).
+                </Typography>
+              ) : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
+                  {Object.entries(portMappings).map(([cPort, hPort]) => (
+                    <Box
+                      key={cPort}
+                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1, bgcolor: 'grey.50', borderRadius: 1 }}
+                    >
+                      <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                        Container <strong>:{cPort}</strong> → {lanIp ? `${lanIp}:${hPort}` : `Host :${hPort}`} (Campus LAN)
+                      </Typography>
+                      <Box>
+                        <Button size="small" onClick={() => setTargetPort(cPort)}>Select</Button>
+                        {lanIp && (
+                          <IconButton
+                            size="small"
+                            title="Copy LAN address"
+                            onClick={() => navigator.clipboard.writeText(`${lanIp}:${hPort}`)}
+                          >
+                            <ContentCopy fontSize="small" />
+                          </IconButton>
+                        )}
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+
+              <Divider sx={{ my: 2 }} />
+
+              <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                1. Web / HTTP URL (Works From Anywhere via HTTPS)
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Creates a dedicated Cloudflare Quick Tunnel URL for web apps, APIs, Jupyter, or dashboards.
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2 }}>
+                <TextField
+                  size="small"
+                  label="Container Port"
+                  value={targetPort}
+                  onChange={(e) => setTargetPort(e.target.value)}
+                  sx={{ width: 140 }}
+                />
+                <Button
+                  variant="contained"
+                  onClick={handleExposeWebPort}
+                  disabled={exposing}
+                  startIcon={exposing ? <CircularProgress size={16} color="inherit" /> : <Public />}
+                >
+                  {exposing ? 'Starting Tunnel...' : 'Open Web URL'}
+                </Button>
+              </Box>
+
+              {Object.entries(serviceUrls).map(([cPort, url]) => (
+                <Alert
+                  key={cPort}
+                  severity="success"
+                  sx={{ mb: 1 }}
+                  action={
+                    <IconButton size="small" color="inherit" title="Close Tunnel" onClick={() => handleCloseWebTunnel(cPort)}>
+                      <Close fontSize="small" />
+                    </IconButton>
+                  }
+                >
+                  Port <strong>{cPort}</strong>:{' '}
+                  <MuiLink href={url} target="_blank" rel="noopener noreferrer" sx={{ fontWeight: 'bold' }}>
+                    {url} <OpenInNew sx={{ fontSize: 14, verticalAlign: 'middle' }} />
+                  </MuiLink>
+                </Alert>
+              ))}
+
+              <Divider sx={{ my: 2 }} />
+
+              <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                2. Raw TCP Bridge (Postgres, MySQL, Redis, SSH — Anywhere)
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Download a tiny zero-dependency Python 3 bridge and run it on your laptop to connect any TCP tool directly to <code>127.0.0.1:{targetPort || 'PORT'}</code>:
+              </Typography>
+              <Button
+                variant="outlined"
+                startIcon={<Download />}
+                onClick={() => handleDownloadTcpBridge(activeContainer, targetPort)}
+              >
+                Download Bridge (cc_tunnel_{targetPort || 'port'}.py)
+              </Button>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setAccessContainerId(null)} disabled={exposing}>
+                Close
+              </Button>
+            </DialogActions>
+          </Dialog>
+        );
+      })()}
     </StudentLayout>
   );
 }

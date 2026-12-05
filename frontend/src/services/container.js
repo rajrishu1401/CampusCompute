@@ -36,4 +36,16 @@ export const containerService = {
     const response = await api.delete(`/containers/${id}`);
     return response.data;
   },
+
+  // Open public HTTPS quick tunnel for a container port
+  exposePort: async (id, port) => {
+    const response = await api.post(`/containers/${id}/expose/${port}`);
+    return response.data;
+  },
+
+  // Close public HTTPS quick tunnel for a container port
+  closeExposedPort: async (id, port) => {
+    const response = await api.delete(`/containers/${id}/expose/${port}`);
+    return response.data;
+  },
 };

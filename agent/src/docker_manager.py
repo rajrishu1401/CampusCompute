@@ -207,20 +207,11 @@ class DockerManager:
         ram_bytes: int,
         disk_bytes: int,
         environment: Optional[Dict[str, str]] = None,
+        ports: Optional[List[int]] = None,
+        command: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Create a new Docker container with resource limits
-        
-        Args:
-            container_name: Name for the container
-            image: Docker image (e.g., 'ubuntu:24.04')
-            cpu_cores: Number of CPU cores to allocate
-            ram_bytes: RAM in bytes
-            disk_bytes: Disk space in bytes
-            environment: Environment variables
-            
-        Returns:
-            Dict with container info (id, name, status)
+        Create a new Docker container with resource limits, safe capabilities, and published ports
         """
         try:
             if not self.ensure_docker_running(wait_seconds=90):
@@ -229,51 +220,119 @@ class DockerManager:
             # Pull image if not exists
             logger.info(f"Pulling image: {image}")
             self.client.images.pull(image)
+
+            # Publish all image EXPOSE ports plus any explicitly requested ports
+            port_bindings: Dict[str, Any] = {}
+            for p in (ports or []):
+                try:
+                    port_int = int(p)
+                    if 1 <= port_int <= 65535:
+                        port_bindings[f"{port_int}/tcp"] = None
+                except (TypeError, ValueError):
+                    pass
+
+            # Keep /tmp tmpfs safely within RAM budget so tmpfs does not trigger OOM kills
+            safe_tmpfs_bytes = min(
+                disk_bytes or (512 * 1024 * 1024),
+                max(128 * 1024 * 1024, (ram_bytes or (512 * 1024 * 1024)) // 2)
+            )
             
             # Create container with resource limits
-            logger.info(f"Creating container: {container_name}")
-            container = self.client.containers.create(
-                image=image,
-                name=container_name,
-                detach=True,
-                tty=True,
-                stdin_open=True,
-                environment=environment or {},
-                
-                # Resource limits
-                cpu_count=cpu_cores,
-                mem_limit=ram_bytes,
-                
-                # Storage limit (using tmpfs for /tmp)
-                tmpfs={'/tmp': f'size={disk_bytes}'},
-                
-                # Security: drop all capabilities
-                cap_drop=['ALL'],
-                
-                # Network
-                network_mode='bridge',
-                
-                # Read-only root filesystem (except volumes)
-                # read_only=True,  # Uncomment for stricter security
-                
-                # Auto-remove on stop
-                auto_remove=False,
-            )
+            logger.info(f"Creating container: {container_name} (ports={list(port_bindings.keys())})")
+            create_kwargs: Dict[str, Any] = {
+                'image': image,
+                'name': container_name,
+                'detach': True,
+                'tty': True,
+                'stdin_open': True,
+                'environment': environment or {},
+                'cpu_count': cpu_cores,
+                'mem_limit': ram_bytes,
+                'tmpfs': {'/tmp': f'size={safe_tmpfs_bytes}'},
+                # Allow common service capabilities (nginx/postgres/redis/apt) while blocking privilege escalation
+                'cap_drop': ['ALL'],
+                'cap_add': [
+                    'CHOWN',
+                    'SETUID',
+                    'SETGID',
+                    'DAC_OVERRIDE',
+                    'NET_BIND_SERVICE',
+                    'FOWNER',
+                    'KILL',
+                    'AUDIT_WRITE',
+                ],
+                'security_opt': ['no-new-privileges:true'],
+                'network_mode': 'bridge',
+                'publish_all_ports': True,
+                'auto_remove': False,
+            }
+            if port_bindings:
+                create_kwargs['ports'] = port_bindings
+            if command and command.strip():
+                create_kwargs['command'] = command.strip()
+
+            container = self.client.containers.create(**create_kwargs)
             
             # Start container
             container.start()
-            logger.info(f"Container started: {container.id[:12]}")
+            container.reload()
+            port_mappings = self._extract_port_mappings(container)
+            logger.info(f"Container started: {container.id[:12]} (ports={port_mappings})")
             
             return {
                 'container_id': container.id,
                 'container_name': container_name,
                 'status': 'running',
                 'image': image,
+                'port_mappings': port_mappings,
             }
             
         except Exception as e:
             logger.error(f"Failed to create container: {e}")
             raise
+
+    @staticmethod
+    def _extract_port_mappings(container) -> Dict[str, int]:
+        """Extract {container_port_str: host_port_int} from Docker container attrs"""
+        mappings: Dict[str, int] = {}
+        try:
+            ports_dict = (container.attrs or {}).get('NetworkSettings', {}).get('Ports') or {}
+            for key, bindings in ports_dict.items():
+                if not bindings:
+                    continue
+                c_port = str(key).split('/')[0]
+                for binding in bindings:
+                    host_port = binding.get('HostPort') if isinstance(binding, dict) else None
+                    if host_port and str(host_port).isdigit():
+                        mappings[c_port] = int(host_port)
+                        break
+        except Exception as e:
+            logger.debug(f"Could not parse container ports: {e}")
+        return mappings
+
+    def get_container_ports(self, container_id: str) -> Dict[str, int]:
+        """Inspect a container and return its published container_port -> host_port mappings"""
+        try:
+            if not self.is_docker_available():
+                return {}
+            container = self.client.containers.get(container_id)
+            container.reload()
+            return self._extract_port_mappings(container)
+        except Exception as e:
+            logger.debug(f"Failed to inspect container ports for {container_id[:12]}: {e}")
+            return {}
+
+    def get_container_bridge_ip(self, container_id: str) -> Optional[str]:
+        """Get container internal bridge IP address if available"""
+        try:
+            if not self.is_docker_available():
+                return None
+            container = self.client.containers.get(container_id)
+            container.reload()
+            ip = (container.attrs or {}).get('NetworkSettings', {}).get('IPAddress')
+            return ip or None
+        except Exception:
+            return None
     
     def stop_container(self, container_id: str, timeout: int = 10) -> bool:
         """Stop a running container"""

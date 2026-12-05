@@ -45,7 +45,10 @@ public class ContainerController {
                 request.getCpuCores(),
                 request.getRamBytes(),
                 request.getDiskBytes(),
-                request.getLifetimeMs()
+                request.getLifetimeMs(),
+                request.getPorts(),
+                request.getEnvironment(),
+                request.getCommand()
             );
             
             return ResponseEntity.status(HttpStatus.CREATED)
@@ -239,6 +242,70 @@ public class ContainerController {
         
         List<Container> containers = containerService.getRunningContainersByUser(userId);
         return ResponseEntity.ok(ApiResponse.success(containers));
+    }
+
+    /**
+     * POST /api/containers/{id}/expose/{port}
+     * Open a public HTTPS quick tunnel for a container port via cloudflared
+     */
+    @PostMapping("/{id}/expose/{port}")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> exposePort(
+        @PathVariable Long id,
+        @PathVariable int port,
+        HttpServletRequest httpRequest
+    ) {
+        Long userId = (Long) httpRequest.getAttribute("userId");
+        String role = (String) httpRequest.getAttribute("role");
+        Long organizationId = (Long) httpRequest.getAttribute("organizationId");
+
+        if (port < 1 || port > 65535) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Port must be between 1 and 65535"));
+        }
+
+        try {
+            Container container = containerService.getContainerByIdWithRelationships(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found"));
+            if (!hasPermission(container, userId, role, organizationId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Access denied"));
+            }
+
+            String url = containerService.exposePort(id, port);
+            return ResponseEntity.ok(ApiResponse.success("Public web URL ready", java.util.Map.of(
+                "containerId", id,
+                "port", port,
+                "url", url
+            )));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * DELETE /api/containers/{id}/expose/{port}
+     * Close a public HTTPS quick tunnel for a container port
+     */
+    @DeleteMapping("/{id}/expose/{port}")
+    public ResponseEntity<ApiResponse<String>> closeExposedPort(
+        @PathVariable Long id,
+        @PathVariable int port,
+        HttpServletRequest httpRequest
+    ) {
+        Long userId = (Long) httpRequest.getAttribute("userId");
+        String role = (String) httpRequest.getAttribute("role");
+        Long organizationId = (Long) httpRequest.getAttribute("organizationId");
+
+        try {
+            Container container = containerService.getContainerByIdWithRelationships(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found"));
+            if (!hasPermission(container, userId, role, organizationId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Access denied"));
+            }
+
+            containerService.closeExposedPort(id, port);
+            return ResponseEntity.ok(ApiResponse.success("Tunnel closed", null));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
     }
 
     /**

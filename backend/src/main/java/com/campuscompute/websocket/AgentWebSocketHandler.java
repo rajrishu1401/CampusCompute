@@ -44,6 +44,10 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
     @Lazy
     private TerminalWebSocketHandler terminalWebSocketHandler;
 
+    @Autowired
+    @Lazy
+    private TunnelWebSocketHandler tunnelWebSocketHandler;
+
     @org.springframework.beans.factory.annotation.Value("${app.agent-latest-version:1.1.0}")
     private String agentLatestVersion;
 
@@ -217,6 +221,10 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             case CONTAINER_RESTARTED -> handleContainerRestarted(message);
             case METRICS_UPDATE -> handleMetricsUpdate(deviceId, message.getPayload());
             case TERMINAL_OUTPUT -> handleTerminalOutput(message);
+            case PORT_EXPOSED -> handlePortExposed(message);
+            case TUNNEL_OPENED -> log.debug("Agent opened TCP tunnel {}", message.getRequestId());
+            case TUNNEL_DATA -> handleTunnelData(message);
+            case TUNNEL_CLOSE -> handleTunnelClose(message);
             case PONG -> log.debug("Received PONG from device {}", deviceId);
             case ERROR -> log.error("Agent error: {}", message.getError());
             default -> log.warn("Unknown message type: {}", message.getType());
@@ -286,11 +294,15 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             // Extract container info
             Long containerId = Long.parseLong(requestId);
             String dockerContainerId = (String) payload.get("container_id");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> portMappings = payload.get("port_mappings") instanceof Map
+                ? (Map<String, Object>) payload.get("port_mappings")
+                : null;
             
             // Update container status in database
             if (containerService != null) {
-                containerService.markContainerRunning(containerId, dockerContainerId);
-                log.info("Container {} marked as RUNNING in database", containerId);
+                containerService.markContainerRunning(containerId, dockerContainerId, portMappings);
+                log.info("Container {} marked as RUNNING in database (ports={})", containerId, portMappings);
             } else {
                 log.warn("ContainerService not available, cannot update container status");
             }
@@ -427,10 +439,16 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
                         container.setStatus(Container.ContainerStatus.RUNNING);
                         container.setStartedAt(java.time.LocalDateTime.now());
                         container.setStoppedAt(null);
+                        container.setServiceUrlsJson(null);
                         
                         // Save directly to repository
                         containerRepository.save(container);
                         log.info("Container {} marked as RUNNING after restart", containerId);
+                    }
+                    if (payload != null && payload.get("port_mappings") instanceof Map<?, ?> rawMap) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> pm = (Map<String, Object>) rawMap;
+                        containerService.updatePortMappings(containerId, pm);
                     }
                 });
             }
@@ -457,6 +475,10 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
             Long ramUsedBytes = getLongValue(metrics, "ram_used_bytes");
             Long diskUsedBytes = getLongValue(metrics, "disk_used_bytes");
             Integer containerCount = getIntegerValue(metrics, "container_count");
+            Object ipObj = metrics.get("ip_address");
+            if (ipObj instanceof String ipStr && !ipStr.isBlank()) {
+                deviceService.updateDeviceIp(deviceId, ipStr);
+            }
             
             // Update device
             if (cpuPercent != null || ramUsedBytes != null || diskUsedBytes != null || containerCount != null) {
@@ -479,7 +501,11 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
     public void sendMessage(WebSocketSession session, AgentMessage message) {
         try {
             String json = objectMapper.writeValueAsString(message);
-            session.sendMessage(new TextMessage(json));
+            synchronized (session) {
+                if (session.isOpen()) {
+                    session.sendMessage(new TextMessage(json));
+                }
+            }
             log.debug("Sent message: {}", message.getType());
         } catch (Exception e) {
             log.error("Error sending message: {}", e.getMessage(), e);
@@ -613,6 +639,43 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         
         if (terminalSessionId != null && output != null && terminalWebSocketHandler != null) {
             terminalWebSocketHandler.sendTerminalOutput(terminalSessionId, output);
+        }
+    }
+
+    private void handlePortExposed(AgentMessage message) {
+        Map<String, Object> payload = message.getPayload();
+        String requestId = message.getRequestId();
+        if (containerService != null && requestId != null) {
+            String url = payload != null && payload.get("url") != null ? payload.get("url").toString() : null;
+            String err = message.getError();
+            if (err == null && payload != null && payload.get("error") != null) {
+                err = payload.get("error").toString();
+            }
+            containerService.completeExposePort(requestId, url, err);
+        }
+    }
+
+    private void handleTunnelData(AgentMessage message) {
+        Map<String, Object> payload = message.getPayload();
+        if (payload == null || tunnelWebSocketHandler == null) {
+            return;
+        }
+        Object tunnelIdObj = payload.get("tunnel_id");
+        Object dataObj = payload.get("data");
+        if (tunnelIdObj != null && dataObj != null) {
+            tunnelWebSocketHandler.sendAgentTunnelData(tunnelIdObj.toString(), dataObj.toString());
+        }
+    }
+
+    private void handleTunnelClose(AgentMessage message) {
+        Map<String, Object> payload = message.getPayload();
+        String tunnelId = message.getRequestId();
+        if (tunnelId == null && payload != null && payload.get("tunnel_id") != null) {
+            tunnelId = payload.get("tunnel_id").toString();
+        }
+        String reason = payload != null && payload.get("reason") != null ? payload.get("reason").toString() : message.getError();
+        if (tunnelId != null && tunnelWebSocketHandler != null) {
+            tunnelWebSocketHandler.closeFromAgent(tunnelId, reason);
         }
     }
 }

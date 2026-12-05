@@ -290,6 +290,18 @@ public class DeviceService {
         );
     }
 
+    public void updateDeviceIp(Long deviceId, String ipAddress) {
+        if (ipAddress == null || ipAddress.isBlank()) {
+            return;
+        }
+        deviceRepository.findById(deviceId).ifPresent(device -> {
+            if (!ipAddress.equals(device.getIpAddress())) {
+                device.setIpAddress(ipAddress.trim());
+                deviceRepository.save(device);
+            }
+        });
+    }
+
     /**
      * Find available devices with sufficient resources
      */

@@ -30,15 +30,32 @@ public class ContainerService {
     private final SchedulerService schedulerService;
     private final com.campuscompute.websocket.WebSocketSessionManager webSocketSessionManager;
     private final com.campuscompute.websocket.AgentWebSocketHandler agentWebSocketHandler;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<String>> pendingExposeFutures =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Create a container request with integrated quota checking and scheduling
      * This creates a PENDING container, checks quota, schedules it, and assigns to device
      */
     @Transactional
-    public Container createContainerRequest(Long userId, String image, 
+    public Container createContainerRequest(Long userId, String image,
                                            Integer cpuCores, Long ramBytes, Long diskBytes,
                                            Long lifetimeMs) {
+        return createContainerRequest(userId, image, cpuCores, ramBytes, diskBytes, lifetimeMs, null, null, null);
+    }
+
+    /**
+     * Create a container request supporting optional exposed ports, environment variables, and startup command
+     */
+    @Transactional
+    public Container createContainerRequest(Long userId, String image, 
+                                           Integer cpuCores, Long ramBytes, Long diskBytes,
+                                           Long lifetimeMs,
+                                           List<Integer> ports,
+                                           java.util.Map<String, String> environment,
+                                           String command) {
         log.info("Creating container request for user ID: {}", userId);
         
         User user = userService.getUserById(userId)
@@ -47,6 +64,15 @@ public class ContainerService {
         // STEP 1: Check user quota (using QuotaService)
         log.info("Checking quota for user {}", userId);
         quotaService.checkQuota(user, cpuCores, ramBytes);
+
+        // Normalize requested ports
+        List<Integer> cleanPorts = ports != null
+            ? ports.stream().filter(p -> p != null && p >= 1 && p <= 65535).distinct().toList()
+            : List.of();
+        String portsCsv = cleanPorts.isEmpty()
+            ? null
+            : cleanPorts.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        String cleanCommand = (command != null && !command.isBlank()) ? command.trim() : null;
         
         // STEP 2: Create container entity (PENDING state)
         Container container = new Container();
@@ -58,6 +84,8 @@ public class ContainerService {
         container.setAllocatedCpuCores(cpuCores);
         container.setAllocatedRamBytes(ramBytes);
         container.setAllocatedDiskBytes(diskBytes);
+        container.setExposedPortsCsv(portsCsv);
+        container.setCommand(cleanCommand);
         container.setExpiresAt(LocalDateTime.now().plus(
             java.time.Duration.ofMillis(lifetimeMs)
         ));
@@ -82,7 +110,7 @@ public class ContainerService {
             
             // STEP 5: Send CREATE_CONTAINER message to agent via WebSocket
             try {
-                sendCreateContainerToAgent(container, selectedDevice);
+                sendCreateContainerToAgent(container, selectedDevice, cleanPorts, environment, cleanCommand);
             } catch (Exception e) {
                 log.error("Failed to send CREATE_CONTAINER to agent: {}", e.getMessage());
                 // Don't fail the request - agent might reconnect and pick up PENDING containers
@@ -100,7 +128,10 @@ public class ContainerService {
     /**
      * Send CREATE_CONTAINER message to agent via WebSocket
      */
-    private void sendCreateContainerToAgent(Container container, Device device) {
+    private void sendCreateContainerToAgent(Container container, Device device,
+                                            List<Integer> ports,
+                                            java.util.Map<String, String> environment,
+                                            String command) {
         log.info("Sending CREATE_CONTAINER message to device {} for container {}", 
             device.getId(), container.getId());
         
@@ -112,6 +143,15 @@ public class ContainerService {
         containerSpec.put("cpuCores", container.getAllocatedCpuCores());
         containerSpec.put("ramBytes", container.getAllocatedRamBytes());
         containerSpec.put("diskBytes", container.getAllocatedDiskBytes());
+        if (ports != null && !ports.isEmpty()) {
+            containerSpec.put("ports", ports);
+        }
+        if (environment != null && !environment.isEmpty()) {
+            containerSpec.put("environment", environment);
+        }
+        if (command != null && !command.isBlank()) {
+            containerSpec.put("command", command);
+        }
         
         // Create message
         com.campuscompute.dto.AgentMessage message = 
@@ -225,6 +265,13 @@ public class ContainerService {
      * Mark container as running (after Docker creation)
      */
     public Container markContainerRunning(Long containerId, String dockerContainerId) {
+        return markContainerRunning(containerId, dockerContainerId, null);
+    }
+
+    /**
+     * Mark container as running and store published port mappings
+     */
+    public Container markContainerRunning(Long containerId, String dockerContainerId, java.util.Map<String, Object> portMappings) {
         log.info("Marking container {} as running", containerId);
         
         Container container = containerRepository.findById(containerId)
@@ -233,8 +280,29 @@ public class ContainerService {
         container.setContainerId(dockerContainerId);
         container.setStatus(Container.ContainerStatus.RUNNING);
         container.setStartedAt(LocalDateTime.now());
+        if (portMappings != null && !portMappings.isEmpty()) {
+            try {
+                container.setPortMappingsJson(objectMapper.writeValueAsString(portMappings));
+            } catch (Exception e) {
+                log.warn("Failed to serialize port mappings for container {}: {}", containerId, e.getMessage());
+            }
+        }
         
         return containerRepository.save(container);
+    }
+
+    public void updatePortMappings(Long containerId, java.util.Map<String, Object> portMappings) {
+        if (portMappings == null || portMappings.isEmpty()) {
+            return;
+        }
+        containerRepository.findById(containerId).ifPresent(container -> {
+            try {
+                container.setPortMappingsJson(objectMapper.writeValueAsString(portMappings));
+                containerRepository.save(container);
+            } catch (Exception e) {
+                log.warn("Failed to update port mappings for container {}: {}", containerId, e.getMessage());
+            }
+        });
     }
 
     /**
@@ -308,6 +376,7 @@ public class ContainerService {
         
         container.setStatus(Container.ContainerStatus.STOPPING);
         container.setStoppedAt(LocalDateTime.now());
+        container.setServiceUrlsJson(null);
         
         // Don't release resources yet - wait for agent confirmation
         // Resources will be released when CONTAINER_STOPPED message arrives
@@ -426,8 +495,133 @@ public class ContainerService {
         
         // Mark as DELETED (or remove from database if you prefer)
         container.setStatus(Container.ContainerStatus.DELETED);
+        container.setServiceUrlsJson(null);
         containerRepository.save(container);
         log.info("Container {} marked as DELETED", containerId);
+    }
+
+    /**
+     * Get container by ID with eager relationships
+     */
+    @Transactional(readOnly = true)
+    public Optional<Container> getContainerByIdWithRelationships(Long id) {
+        return containerRepository.findByIdWithRelationships(id);
+    }
+
+    /**
+     * Expose a container TCP port publicly over HTTPS via cloudflared quick tunnel on the host agent.
+     * Uses NOT_SUPPORTED propagation so no DB connection is held while waiting for the agent tunnel URL.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public String exposePort(Long containerId, int containerPort) {
+        Container container = containerRepository.findByIdWithRelationships(containerId)
+            .orElseThrow(() -> new IllegalArgumentException("Container not found: " + containerId));
+
+        if (container.getStatus() != Container.ContainerStatus.RUNNING || container.getDevice() == null) {
+            throw new IllegalStateException("Container must be RUNNING on an online device to expose a port");
+        }
+
+        // Return already-active tunnel URL if cached on container
+        if (container.getServiceUrlsJson() != null && !container.getServiceUrlsJson().isBlank()) {
+            try {
+                java.util.Map<?, ?> existing = objectMapper.readValue(container.getServiceUrlsJson(), java.util.Map.class);
+                Object cachedUrl = existing.get(String.valueOf(containerPort));
+                if (cachedUrl instanceof String s && s.startsWith("https://")) {
+                    return s;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        Long deviceId = container.getDevice().getId();
+        var agentSession = webSocketSessionManager.getSession(deviceId)
+            .orElseThrow(() -> new IllegalStateException("Host device " + container.getDevice().getHostname() + " is offline"));
+
+        Integer hostPort = null;
+        if (container.getPortMappingsJson() != null && !container.getPortMappingsJson().isBlank()) {
+            try {
+                java.util.Map<?, ?> map = objectMapper.readValue(container.getPortMappingsJson(), java.util.Map.class);
+                Object val = map.get(String.valueOf(containerPort));
+                if (val instanceof Number n) {
+                    hostPort = n.intValue();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        String requestId = containerId + ":" + containerPort + ":" + UUID.randomUUID().toString().substring(0, 8);
+        java.util.concurrent.CompletableFuture<String> future = new java.util.concurrent.CompletableFuture<>();
+        pendingExposeFutures.put(requestId, future);
+
+        try {
+            agentWebSocketHandler.sendMessage(
+                agentSession,
+                com.campuscompute.dto.AgentMessage.exposePort(deviceId, requestId, container.getContainerId(), containerPort, hostPort)
+            );
+            String tunnelUrl = future.get(55, java.util.concurrent.TimeUnit.SECONDS);
+            saveServiceUrl(containerId, containerPort, tunnelUrl);
+            return tunnelUrl;
+        } catch (java.util.concurrent.TimeoutException te) {
+            throw new IllegalStateException("Timed out waiting for agent to open tunnel for port " + containerPort);
+        } catch (java.util.concurrent.ExecutionException ee) {
+            String msg = ee.getCause() != null ? ee.getCause().getMessage() : ee.getMessage();
+            throw new IllegalStateException("Failed to open tunnel: " + msg);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for tunnel");
+        } finally {
+            pendingExposeFutures.remove(requestId);
+        }
+    }
+
+    public void completeExposePort(String requestId, String url, String error) {
+        java.util.concurrent.CompletableFuture<String> future = pendingExposeFutures.remove(requestId);
+        if (future != null) {
+            if (error != null && !error.isBlank()) {
+                future.completeExceptionally(new IllegalStateException(error));
+            } else if (url != null && !url.isBlank()) {
+                future.complete(url);
+            } else {
+                future.completeExceptionally(new IllegalStateException("Agent did not return a tunnel URL"));
+            }
+        }
+    }
+
+    @Transactional
+    public void saveServiceUrl(Long containerId, int containerPort, String url) {
+        containerRepository.findById(containerId).ifPresent(container -> {
+            try {
+                java.util.Map<String, String> urls = new java.util.HashMap<>();
+                if (container.getServiceUrlsJson() != null && !container.getServiceUrlsJson().isBlank()) {
+                    urls.putAll(objectMapper.readValue(container.getServiceUrlsJson(),
+                        new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, String>>() {}));
+                }
+                if (url == null) {
+                    urls.remove(String.valueOf(containerPort));
+                } else {
+                    urls.put(String.valueOf(containerPort), url);
+                }
+                container.setServiceUrlsJson(urls.isEmpty() ? null : objectMapper.writeValueAsString(urls));
+                containerRepository.save(container);
+            } catch (Exception e) {
+                log.warn("Failed to persist service URL for container {}: {}", containerId, e.getMessage());
+            }
+        });
+    }
+
+    @Transactional
+    public void closeExposedPort(Long containerId, int containerPort) {
+        Container container = containerRepository.findByIdWithRelationships(containerId)
+            .orElseThrow(() -> new IllegalArgumentException("Container not found: " + containerId));
+        if (container.getDevice() != null && container.getContainerId() != null) {
+            webSocketSessionManager.getSession(container.getDevice().getId()).ifPresent(session ->
+                agentWebSocketHandler.sendMessage(session,
+                    com.campuscompute.dto.AgentMessage.closePortTunnel(
+                        container.getDevice().getId(), container.getContainerId(), containerPort
+                    ))
+            );
+        }
+        saveServiceUrl(containerId, containerPort, null);
     }
 
     /**

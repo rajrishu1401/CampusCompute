@@ -65,6 +65,18 @@ public class Container {
     @Column
     private Integer terminalPort;
 
+    @Column(columnDefinition = "TEXT")
+    private String portMappingsJson; // JSON map: {"80": 32768, "5432": 32769}
+
+    @Column(columnDefinition = "TEXT")
+    private String serviceUrlsJson; // JSON map: {"80": "https://xxx.trycloudflare.com"}
+
+    @Column(columnDefinition = "TEXT")
+    private String exposedPortsCsv; // Requested ports at creation, e.g. "80,5432"
+
+    @Column(length = 500)
+    private String command;
+
     // Lifetime management
     @Column
     private LocalDateTime expiresAt;

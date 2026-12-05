@@ -15,6 +15,7 @@ from docker_manager import DockerManager
 from system_monitor import SystemMonitor
 from websocket_client import BrokerWebSocketClient
 from terminal_manager import TerminalManager
+from tunnel_manager import TunnelManager
 from version import AGENT_VERSION
 import updater
 
@@ -32,6 +33,7 @@ class CampusComputeAgent:
         self.docker_manager = DockerManager(config.docker_socket)
         self.system_monitor = SystemMonitor()
         self.terminal_manager = TerminalManager(self.docker_manager.client)
+        self.tunnel_manager = TunnelManager(self.docker_manager)
         
         # WebSocket client
         self.ws_client = None
@@ -130,7 +132,8 @@ class CampusComputeAgent:
                         'type': 'CONTAINER_CREATED',
                         'payload': {
                             'container_id': result['container_id'],
-                            'status': 'running'
+                            'status': 'running',
+                            'port_mappings': result.get('port_mappings', {}),
                         }
                     }
                 else:
@@ -162,7 +165,8 @@ class CampusComputeAgent:
                         'type': 'CONTAINER_RESTARTED',
                         'payload': {
                             'container_id': result['container_id'],
-                            'status': 'running'
+                            'status': 'running',
+                            'port_mappings': result.get('port_mappings', {}),
                         }
                     }
                 else:
@@ -186,6 +190,34 @@ class CampusComputeAgent:
             
             elif message_type == 'TERMINAL_RESIZE':
                 result = await self.handle_terminal_resize(payload)
+                return None
+
+            elif message_type == 'EXPOSE_PORT':
+                asyncio.create_task(self._handle_expose_port(request_id, payload))
+                return None
+
+            elif message_type == 'CLOSE_PORT_TUNNEL':
+                cid = payload.get('container_id')
+                port = payload.get('container_port')
+                if cid and port:
+                    asyncio.create_task(self.tunnel_manager.stop_http_tunnel(cid, int(port)))
+                return None
+
+            elif message_type == 'TUNNEL_OPEN':
+                asyncio.create_task(self._handle_tunnel_open(request_id, payload))
+                return None
+
+            elif message_type == 'TUNNEL_DATA':
+                tid = (payload or {}).get('tunnel_id') or request_id
+                data_b64 = (payload or {}).get('data')
+                if tid and data_b64:
+                    await self.tunnel_manager.send_tcp_data(tid, data_b64)
+                return None
+
+            elif message_type == 'TUNNEL_CLOSE':
+                tid = (payload or {}).get('tunnel_id') or request_id
+                if tid:
+                    await self.tunnel_manager.close_tcp_tunnel(tid)
                 return None
             
             elif message_type == 'PING':
@@ -273,7 +305,8 @@ class CampusComputeAgent:
         if self.update_check_task:
             self.update_check_task.cancel()
         
-        # Close WebSocket
+        # Close active tunnels and WebSocket
+        await self.tunnel_manager.stop_all()
         if self.ws_client:
             await self.ws_client.disconnect()
         
@@ -305,7 +338,8 @@ class CampusComputeAgent:
                 if task and not task.done():
                     task.cancel()
             
-            # 1. Close all active terminal sessions
+            # 1. Close all active terminal sessions & tunnels
+            await self.tunnel_manager.stop_all()
             if hasattr(self, 'terminal_manager') and self.terminal_manager:
                 try:
                     await self.terminal_manager.detach_all()
@@ -467,6 +501,9 @@ class CampusComputeAgent:
             'docker_version': self.docker_manager.get_docker_version(),
             'agent_version': AGENT_VERSION,
         }
+        local_ip = self.system_monitor.get_local_ip()
+        if local_ip:
+            payload['ip_address'] = local_ip
         
         # Add organization ID if present
         if self.config.organization_id:
@@ -526,6 +563,9 @@ class CampusComputeAgent:
             cpu_cores = data.get('cpuCores')
             ram_bytes = data.get('ramBytes')
             disk_bytes = data.get('diskBytes')
+            ports = data.get('ports') or []
+            environment = data.get('environment') or {}
+            command = data.get('command')
             
             logger.info(f"Creating container: {container_name} (image: {image})")
             logger.info(f"Resources: {cpu_cores} cores, {ram_bytes / (1024**3):.2f} GB RAM")
@@ -546,6 +586,9 @@ class CampusComputeAgent:
                 cpu_cores=cpu_cores,
                 ram_bytes=ram_bytes,
                 disk_bytes=disk_bytes,
+                environment=environment,
+                ports=ports,
+                command=command,
             )
             
             # Track container
@@ -561,6 +604,7 @@ class CampusComputeAgent:
             return {
                 'success': True,
                 'container_id': result['container_id'],
+                'port_mappings': result.get('port_mappings', {}),
             }
             
         except Exception as e:
@@ -576,7 +620,7 @@ class CampusComputeAgent:
             container_id = data['container_id']
             
             logger.info(f"Stopping container: {container_id[:12]}")
-            
+            await self.tunnel_manager.stop_container_tunnels(container_id)
             success = await asyncio.to_thread(self.docker_manager.stop_container, container_id)
             
             if success and container_id in self.containers:
@@ -597,7 +641,7 @@ class CampusComputeAgent:
             container_id = data['container_id']
             
             logger.info(f"Deleting container: {container_id[:12]}")
-            
+            await self.tunnel_manager.stop_container_tunnels(container_id)
             success = await asyncio.to_thread(self.docker_manager.delete_container, container_id, True)
             
             if success and container_id in self.containers:
@@ -621,13 +665,17 @@ class CampusComputeAgent:
             
             # Docker restart command
             result = await asyncio.to_thread(self.docker_manager.restart_container, container_id)
+            port_mappings = {}
+            if result:
+                port_mappings = await asyncio.to_thread(self.docker_manager.get_container_ports, container_id)
             
             if result and container_id in self.containers:
                 self.containers[container_id]['status'] = 'running'
             
             return {
                 'success': result,
-                'container_id': container_id
+                'container_id': container_id,
+                'port_mappings': port_mappings,
             }
             
         except Exception as e:
@@ -740,3 +788,43 @@ class CampusComputeAgent:
                 await self.ws_client.send_message('TERMINAL_OUTPUT', payload)
         except Exception as e:
             logger.error(f"Failed to send terminal output: {e}")
+
+    async def _handle_expose_port(self, request_id: Optional[str], payload: Dict[str, Any]):
+        """Start cloudflared quick tunnel asynchronously and report URL to broker"""
+        try:
+            cid = payload.get('container_id')
+            cport = int(payload.get('container_port'))
+            hport = payload.get('host_port')
+            url = await self.tunnel_manager.start_http_tunnel(cid, cport, int(hport) if hport else None)
+            if self.ws_client and self.ws_client.connected:
+                await self.ws_client.send_message('PORT_EXPOSED', {'url': url}, request_id=request_id)
+        except Exception as e:
+            logger.error(f"Failed to expose port for request {request_id}: {e}")
+            if self.ws_client and self.ws_client.connected:
+                await self.ws_client.send_message(
+                    'PORT_EXPOSED', {'error': str(e)}, request_id=request_id, error=str(e)
+                )
+
+    async def _handle_tunnel_open(self, request_id: Optional[str], payload: Dict[str, Any]):
+        """Open bidirectional TCP-over-WebSocket tunnel to container port"""
+        tid = (payload or {}).get('tunnel_id') or request_id
+        cid = (payload or {}).get('container_id')
+        cport = int((payload or {}).get('container_port', 0))
+        hport = (payload or {}).get('host_port')
+
+        async def _on_data(tunnel_id: str, b64_data: str):
+            if self.ws_client and self.ws_client.connected:
+                await self.ws_client.send_message(
+                    'TUNNEL_DATA', {'tunnel_id': tunnel_id, 'data': b64_data}, request_id=tunnel_id
+                )
+
+        async def _on_close(tunnel_id: str, reason: str):
+            if self.ws_client and self.ws_client.connected:
+                await self.ws_client.send_message(
+                    'TUNNEL_CLOSE', {'tunnel_id': tunnel_id, 'reason': reason}, request_id=tunnel_id
+                )
+
+        if tid and cid and cport:
+            await self.tunnel_manager.open_tcp_tunnel(
+                tid, cid, cport, int(hport) if hport else None, _on_data, _on_close
+            )

@@ -25,4 +25,10 @@ public class ContainerRequest {
     private Long diskBytes = 10L * 1024 * 1024 * 1024; // 10GB default
     
     private Long lifetimeMs = 14400000L; // 4 hours default
+
+    private java.util.List<Integer> ports; // Optional container ports to publish (e.g. [80, 5432])
+
+    private java.util.Map<String, String> environment; // Optional ENV variables
+
+    private String command; // Optional startup command
 }

@@ -47,6 +47,13 @@ public class AgentMessage {
         TERMINAL_RESIZE,        // Resize terminal dimensions
         STOP_AGENT,             // Request for agent to stop / deregister itself
         UPDATE_AGENT,           // Mandatory OTA update command for agent
+        EXPOSE_PORT,            // Request agent to start cloudflared quick tunnel on a container port
+        CLOSE_PORT_TUNNEL,      // Stop cloudflared quick tunnel for a container port
+        PORT_EXPOSED,           // Agent reports exposed quick tunnel URL or error
+        TUNNEL_OPEN,            // Open TCP-over-WebSocket stream to container port
+        TUNNEL_OPENED,          // Agent acknowledges TCP stream open
+        TUNNEL_DATA,            // Bidirectional base64 TCP payload
+        TUNNEL_CLOSE,           // Close TCP stream
         
         // Bidirectional
         PING,                   // Keepalive ping
@@ -181,6 +188,60 @@ public class AgentMessage {
                 "bundleUrl", bundleUrl != null ? bundleUrl : "",
                 "mandatory", mandatory
             ),
+            null
+        );
+    }
+
+    public static AgentMessage exposePort(Long deviceId, String requestId, String containerId, int containerPort, Integer hostPort) {
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("container_id", containerId);
+        payload.put("container_port", containerPort);
+        if (hostPort != null) {
+            payload.put("host_port", hostPort);
+        }
+        return new AgentMessage(MessageType.EXPOSE_PORT, requestId, deviceId, LocalDateTime.now(), payload, null);
+    }
+
+    public static AgentMessage closePortTunnel(Long deviceId, String containerId, int containerPort) {
+        return new AgentMessage(
+            MessageType.CLOSE_PORT_TUNNEL,
+            null,
+            deviceId,
+            LocalDateTime.now(),
+            Map.of("container_id", containerId, "container_port", containerPort),
+            null
+        );
+    }
+
+    public static AgentMessage tunnelOpen(Long deviceId, String tunnelId, String containerId, int containerPort, Integer hostPort) {
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("tunnel_id", tunnelId);
+        payload.put("container_id", containerId);
+        payload.put("container_port", containerPort);
+        if (hostPort != null) {
+            payload.put("host_port", hostPort);
+        }
+        return new AgentMessage(MessageType.TUNNEL_OPEN, tunnelId, deviceId, LocalDateTime.now(), payload, null);
+    }
+
+    public static AgentMessage tunnelData(Long deviceId, String tunnelId, String dataB64) {
+        return new AgentMessage(
+            MessageType.TUNNEL_DATA,
+            tunnelId,
+            deviceId,
+            LocalDateTime.now(),
+            Map.of("tunnel_id", tunnelId, "data", dataB64),
+            null
+        );
+    }
+
+    public static AgentMessage tunnelClose(Long deviceId, String tunnelId) {
+        return new AgentMessage(
+            MessageType.TUNNEL_CLOSE,
+            tunnelId,
+            deviceId,
+            LocalDateTime.now(),
+            Map.of("tunnel_id", tunnelId),
             null
         );
     }

@@ -5,7 +5,8 @@ System resource monitoring for CampusCompute Agent
 import psutil
 import platform
 import logging
-from typing import Dict, Any
+import socket
+from typing import Dict, Any, Optional
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,27 @@ class SystemMonitor:
             'packets_recv': net_io.packets_recv,
         }
     
+    def get_local_ip(self) -> Optional[str]:
+        """Determine the primary LAN IP address of this host without sending traffic"""
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect(("8.8.8.8", 80))
+                ip = s.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    return ip
+            finally:
+                s.close()
+        except Exception:
+            pass
+        try:
+            ip = socket.gethostbyname(socket.gethostname())
+            if ip and not ip.startswith("127."):
+                return ip
+        except Exception:
+            pass
+        return None
+
     def get_system_info(self) -> Dict[str, Any]:
         """Get general system information"""
         return {
