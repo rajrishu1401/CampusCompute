@@ -573,26 +573,10 @@ public class OrganizationService {
             throw new IllegalArgumentException("Device does not belong to your organization");
         }
 
-        // Check if there are active containers
+        // Find all containers assigned to this device (running, stopped, failed, deleted)
         java.util.List<com.campuscompute.entity.Container> containers = containerRepository.findByDeviceId(deviceId);
-        long activeCount = containers.stream()
-            .filter(c -> c.getStatus() == com.campuscompute.entity.Container.ContainerStatus.RUNNING 
-                      || c.getStatus() == com.campuscompute.entity.Container.ContainerStatus.CREATING
-                      || c.getStatus() == com.campuscompute.entity.Container.ContainerStatus.RESTARTING)
-            .count();
 
-        if (activeCount > 0) {
-            throw new IllegalStateException("Cannot delete device with " + activeCount + 
-                " active container(s). Please stop or delete all containers on this machine first.");
-        }
-
-        // Unlink inactive containers so foreign key constraint is not violated
-        for (com.campuscompute.entity.Container c : containers) {
-            c.setDevice(null);
-            containerRepository.save(c);
-        }
-
-        // Tell agent to stop itself and disconnect
+        // Tell connected agent to clean up all local Docker containers/resources, stop itself, and disconnect
         if (sessionManager != null) {
             sessionManager.getSession(deviceId).ifPresent(session -> {
                 try {
@@ -602,7 +586,7 @@ public class OrganizationService {
                         .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
                         .writeValueAsString(stopMessage);
                     session.sendMessage(new org.springframework.web.socket.TextMessage(json));
-                    log.info("Sent STOP_AGENT command to device {}", deviceId);
+                    log.info("Sent STOP_AGENT command to device {} (cleanup {} container(s))", deviceId, containers.size());
 
                     // Allow message to be transmitted before closing
                     Thread.sleep(800);
@@ -614,6 +598,13 @@ public class OrganizationService {
                 }
                 sessionManager.removeSessionByDeviceId(deviceId);
             });
+        }
+
+        // Remove all containers on this device from the database
+        if (!containers.isEmpty()) {
+            containerRepository.deleteAll(containers);
+            containerRepository.flush();
+            log.info("Removed {} container record(s) for deleted device {} from database", containers.size(), deviceId);
         }
 
         // Clear device secret & discard enrollment tokens so neither can ever be reused

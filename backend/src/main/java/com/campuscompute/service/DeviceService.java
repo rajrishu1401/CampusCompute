@@ -525,7 +525,15 @@ public class DeviceService {
         if (device.getOrganization() != null) {
             organizationService.deleteOrganizationDevice(device.getOrganization().getId(), deviceId);
         } else {
-            deviceRepository.deleteById(deviceId);
+            List<Container> containers = containerRepository.findByDeviceId(deviceId);
+            if (!containers.isEmpty()) {
+                containerRepository.deleteAll(containers);
+                containerRepository.flush();
+                log.info("Removed {} container record(s) for device {} from database", containers.size(), deviceId);
+            }
+            sessionManager.removeSessionByDeviceId(deviceId);
+            enrollmentTokenRepository.deleteByDeviceId(deviceId);
+            deviceRepository.delete(device);
         }
     }
 

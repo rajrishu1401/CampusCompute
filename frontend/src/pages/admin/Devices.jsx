@@ -382,12 +382,12 @@ function Devices() {
             Are you sure you want to remove <strong>{deviceToDelete?.hostname}</strong> from your organization?
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            This will permanently remove the device from the compute pool.
+            This will permanently remove the device from the compute pool and delete all of its containers from both the device and database.
           </Typography>
           {deviceToDelete?.activeContainers > 0 && (
             <Alert severity="warning" sx={{ mt: 2 }}>
               This machine currently has {deviceToDelete.activeContainers} active container(s). 
-              Please stop or delete them before removing this device.
+              Removing this device will force-stop and permanently delete them from the device and database.
             </Alert>
           )}
         </DialogContent>
