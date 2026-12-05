@@ -234,6 +234,8 @@ class CampusComputeAgent:
                     if latest_ver and bundle_url and updater.is_newer_version(latest_ver, AGENT_VERSION):
                         logger.warning(f"Mandatory update available on ACK: v{AGENT_VERSION} -> v{latest_ver}")
                         asyncio.create_task(self._run_ota_update(latest_ver, bundle_url))
+                # Sync live running containers immediately upon connect/reconnect
+                asyncio.create_task(self._send_heartbeat())
                 return None
 
             elif message_type == 'UPDATE_AGENT':
@@ -489,7 +491,20 @@ class CampusComputeAgent:
             return
         
         metrics = self.system_monitor.get_all_metrics()
-        
+        running_cc = await asyncio.to_thread(self.docker_manager.get_running_campuscompute_containers)
+        if running_cc is not None:
+            for item in running_cc:
+                cid = item['container_id']
+                if cid not in self.containers:
+                    self.containers[cid] = {
+                        'name': item['name'],
+                        'image': item['image'],
+                        'status': 'running',
+                        'created_at': datetime.utcnow().isoformat(),
+                    }
+                else:
+                    self.containers[cid]['status'] = 'running'
+
         payload = {
             'hostname': self.config.hostname,
             'lab_name': self.config.lab_name,
@@ -497,10 +512,12 @@ class CampusComputeAgent:
             'cpu_percent': metrics['cpu']['current_load_percent'],
             'ram_used_bytes': metrics['memory']['used_bytes'],
             'disk_used_bytes': metrics['disk']['used_bytes'],
-            'container_count': len(self.containers),
+            'container_count': len(running_cc) if running_cc is not None else len(self.containers),
             'docker_version': self.docker_manager.get_docker_version(),
             'agent_version': AGENT_VERSION,
         }
+        if running_cc is not None:
+            payload['running_containers'] = running_cc
         local_ip = self.system_monitor.get_local_ip()
         if local_ip:
             payload['ip_address'] = local_ip

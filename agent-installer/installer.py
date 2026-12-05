@@ -137,7 +137,7 @@ class AgentInstaller:
             })
             req = urllib.request.Request(
                 f"{http_base}/api/installer/validate-agent?{qs}",
-                headers={"User-Agent": "CampusComputeInstaller/1.3.0"}
+                headers={"User-Agent": "CampusComputeInstaller/1.3.1"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status == 200:

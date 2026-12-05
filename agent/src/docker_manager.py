@@ -423,6 +423,31 @@ class DockerManager:
         except Exception as e:
             logger.error(f"Failed to list containers: {e}")
             return []
+
+    def get_running_campuscompute_containers(self) -> Optional[List[Dict[str, Any]]]:
+        """
+        Return all currently running CampusCompute containers (^container-<userId>-<ts>$)
+        plus their port mappings, or None if Docker daemon is currently unreachable.
+        """
+        if not self.is_docker_available():
+            return None
+        try:
+            running = self.client.containers.list(all=False)
+            results: List[Dict[str, Any]] = []
+            for c in running:
+                name = (c.name or "").lstrip("/")
+                if not re.match(r"^container-\d+-\d+$", name):
+                    continue
+                results.append({
+                    'container_id': c.id,
+                    'name': name,
+                    'image': c.image.tags[0] if c.image.tags else 'unknown',
+                    'port_mappings': self._extract_port_mappings(c),
+                })
+            return results
+        except Exception as e:
+            logger.debug(f"Failed to inspect running CampusCompute containers: {e}")
+            return None
     
     def get_container_stats(self, container_id: str) -> Optional[Dict[str, Any]]:
         """Get real-time container resource usage"""

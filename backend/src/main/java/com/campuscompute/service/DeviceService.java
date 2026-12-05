@@ -303,6 +303,86 @@ public class DeviceService {
     }
 
     /**
+     * Reconcile database container statuses with the live running Docker containers reported by the agent.
+     * Prevents OTA restarts or brief network drops from leaving running Docker containers marked STOPPED.
+     */
+    public void syncRunningContainers(Long deviceId, List<java.util.Map<String, Object>> runningContainers,
+                                      com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+        if (runningContainers == null) {
+            return;
+        }
+        Device device = deviceRepository.findById(deviceId).orElse(null);
+        if (device == null) {
+            return;
+        }
+
+        java.util.Map<String, java.util.Map<String, Object>> liveByDockerId = new java.util.HashMap<>();
+        for (java.util.Map<String, Object> item : runningContainers) {
+            Object cidObj = item.get("container_id");
+            if (cidObj != null) {
+                liveByDockerId.put(cidObj.toString(), item);
+            }
+        }
+
+        List<Container> deviceContainers = containerRepository.findByDeviceId(deviceId);
+        int actualCpu = 0;
+        long actualRam = 0L;
+        long actualDisk = 0L;
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Container c : deviceContainers) {
+            String dockerId = c.getContainerId();
+            java.util.Map<String, Object> liveInfo = dockerId != null ? liveByDockerId.get(dockerId) : null;
+
+            if (liveInfo != null) {
+                if (c.getStatus() != Container.ContainerStatus.RUNNING
+                        && c.getStatus() != Container.ContainerStatus.STOPPING
+                        && c.getStatus() != Container.ContainerStatus.DELETED) {
+                    log.info("Restoring container {} ({}) to RUNNING from live Docker sync on device {}",
+                        c.getId(), c.getContainerName(), deviceId);
+                    c.setStatus(Container.ContainerStatus.RUNNING);
+                    if (c.getStartedAt() == null) {
+                        c.setStartedAt(now);
+                    }
+                    c.setStoppedAt(null);
+                }
+                Object pmObj = liveInfo.get("port_mappings");
+                if (pmObj instanceof java.util.Map<?, ?> pm && !pm.isEmpty()) {
+                    try {
+                        c.setPortMappingsJson(objectMapper.writeValueAsString(pm));
+                    } catch (Exception ignored) {
+                    }
+                }
+                containerRepository.save(c);
+            } else if (c.getStatus() == Container.ContainerStatus.RUNNING) {
+                // Container exited in Docker without a STOP_CONTAINER message
+                log.info("Container {} no longer running in Docker on device {} -> marking STOPPED", c.getId(), deviceId);
+                c.setStatus(Container.ContainerStatus.STOPPED);
+                c.setStoppedAt(now);
+                c.setServiceUrlsJson(null);
+                containerRepository.save(c);
+            }
+
+            if (c.getStatus() == Container.ContainerStatus.RUNNING
+                    || c.getStatus() == Container.ContainerStatus.CREATING
+                    || c.getStatus() == Container.ContainerStatus.RESTARTING) {
+                actualCpu += c.getAllocatedCpuCores() != null ? c.getAllocatedCpuCores() : 0;
+                actualRam += c.getAllocatedRamBytes() != null ? c.getAllocatedRamBytes() : 0L;
+                actualDisk += c.getAllocatedDiskBytes() != null ? c.getAllocatedDiskBytes() : 0L;
+            }
+        }
+
+        if (!Integer.valueOf(actualCpu).equals(device.getUsedCpuCores())
+                || !Long.valueOf(actualRam).equals(device.getUsedRamBytes())
+                || !Long.valueOf(actualDisk).equals(device.getUsedDiskBytes())) {
+            device.setUsedCpuCores(actualCpu);
+            device.setUsedRamBytes(actualRam);
+            device.setUsedDiskBytes(actualDisk);
+            deviceRepository.save(device);
+        }
+    }
+
+    /**
      * Find available devices with sufficient resources
      */
     public List<Device> findAvailableDevices(Integer cpuCores, Long ramBytes) {

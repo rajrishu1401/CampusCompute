@@ -198,9 +198,12 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         log.error("WebSocket transport error: {}", exception.getMessage(), exception);
         
         Long deviceId = sessionManager.getDeviceId(session).orElse(null);
-        boolean removedActive = sessionManager.removeSession(session);
-        if (deviceId != null && removedActive) {
-            deviceService.updateDeviceStatus(deviceId, Device.DeviceStatus.OFFLINE);
+        sessionManager.removeSession(session);
+        // Do not immediately flip device OFFLINE / containers STOPPED on disconnect;
+        // checkStaleDevices() enforces the 90s heartbeat grace period so OTA restarts
+        // and brief network drops never disturb running containers.
+        if (deviceId != null) {
+            log.info("Agent WebSocket disconnected for device {} (grace window active via heartbeat timeout)", deviceId);
         }
     }
     
@@ -243,6 +246,13 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         // Update device metrics if provided
         if (metrics != null && !metrics.isEmpty()) {
             updateDeviceMetrics(deviceId, metrics);
+
+            Object runningObj = metrics.get("running_containers");
+            if (runningObj instanceof java.util.List<?> rawList) {
+                @SuppressWarnings("unchecked")
+                java.util.List<java.util.Map<String, Object>> runningList = (java.util.List<java.util.Map<String, Object>>) rawList;
+                deviceService.syncRunningContainers(deviceId, runningList, objectMapper);
+            }
 
             Object versionObj = metrics.get("agent_version");
             String reportedVersion = versionObj != null ? versionObj.toString().trim() : null;

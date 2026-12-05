@@ -31,6 +31,7 @@ public class SchedulerService {
     private final DeviceRepository deviceRepository;
     private final AdaptiveSchedulerStrategy adaptiveStrategy;
     private final FirstAvailableStrategy firstAvailableStrategy;
+    private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
     
     @Value("${scheduler.strategy:adaptive}")
     private String strategyName;
@@ -47,7 +48,9 @@ public class SchedulerService {
             request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
         
         // Get all online devices
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE);
+        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+            .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .toList();
         
         if (onlineDevices.isEmpty()) {
             log.error("No online devices available");
@@ -83,7 +86,9 @@ public class SchedulerService {
     public Device selectBestDevice(ContainerRequest request, String strategyName) {
         SchedulingStrategy strategy = getStrategyByName(strategyName);
         
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE);
+        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+            .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .toList();
         
         if (onlineDevices.isEmpty()) {
             throw new NoDeviceAvailableException("No online devices available");
@@ -110,7 +115,9 @@ public class SchedulerService {
      * Calculate scores for all online devices (for debugging)
      */
     public List<DeviceScore> calculateAllDeviceScores(ContainerRequest request) {
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE);
+        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+            .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .toList();
         SchedulingStrategy strategy = getStrategy();
         
         return onlineDevices.stream()
