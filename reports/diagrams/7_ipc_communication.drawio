@@ -1,0 +1,58 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="IPC Communication (Implemented)" id="ipc-communication">
+    <mxGraphModel dx="1422" dy="860" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1220" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="CampusCompute Inter-Process Communication Architecture (Implemented)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="210" y="15" width="800" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Client Processes -->
+        <mxCell id="browser-box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="50" y="80" width="240" height="270" as="geometry" /></mxCell>
+        <mxCell id="browser-lbl" value="Student / Faculty / Admin Client" style="text;html=1;strokeColor=none;fillColor=none;align=center;fontSize=12;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1"><mxGeometry x="50" y="88" width="240" height="24" as="geometry" /></mxCell>
+        <mxCell id="react" value="React 18 SPA (Axios JWT)&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Student / Faculty / Admin Portals&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1f5fe;strokeColor=#01579b;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="70" y="122" width="200" height="52" as="geometry" /></mxCell>
+        <mxCell id="xterm" value="xterm.js Terminal Client&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Bidirectional PTY + 30s Keepalive&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1f5fe;strokeColor=#01579b;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="70" y="190" width="200" height="52" as="geometry" /></mxCell>
+        <mxCell id="tcp-cli" value="Local TCP Bridge Process&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;cc_tunnel_port.py &lt;-&gt; DB Client&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff3e0;strokeColor=#e65100;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="70" y="258" width="200" height="56" as="geometry" /></mxCell>
+
+        <!-- Backend JVM Process -->
+        <mxCell id="be-box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="415" y="80" width="265" height="330" as="geometry" /></mxCell>
+        <mxCell id="be-lbl" value="Backend Control Plane (Java 17 JVM)" style="text;html=1;strokeColor=none;fillColor=none;align=center;fontSize=12;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1"><mxGeometry x="415" y="88" width="265" height="24" as="geometry" /></mxCell>
+        <mxCell id="rest-ctrl" value="REST Controllers (HTTP Pool)&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Auth (5/min), Container, Faculty, Availability&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#c3e6cb;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="435" y="122" width="225" height="52" as="geometry" /></mxCell>
+        <mxCell id="ws-hdl" value="WebSocket Handlers&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;/ws/agent | /ws/terminal | /ws/tunnel&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#c3e6cb;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="435" y="190" width="225" height="52" as="geometry" /></mxCell>
+        <mxCell id="svc-layer" value="Core Services (Same JVM)&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;SchedulerSvc, AvailabilitySvc, ReservationSvc&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#c3e6cb;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="435" y="258" width="225" height="54" as="geometry" /></mxCell>
+        <mxCell id="jpa-repo" value="Spring Data JPA + HikariCP&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Hibernate Repositories&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#c3e6cb;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="435" y="330" width="225" height="52" as="geometry" /></mxCell>
+
+        <!-- Neon PostgreSQL -->
+        <mxCell id="db" value="Neon PostgreSQL 15+&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;JDBC TLS / TCP Pool&lt;br&gt;Entities &amp; Enum CHECK Sync&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=14;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;fontStyle=1" vertex="1" parent="1"><mxGeometry x="448" y="475" width="200" height="115" as="geometry" /></mxCell>
+
+        <!-- Agent Process -->
+        <mxCell id="ag-box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff4e6;strokeColor=#d79b00;" vertex="1" parent="1"><mxGeometry x="815" y="80" width="270" height="330" as="geometry" /></mxCell>
+        <mxCell id="ag-lbl" value="Python 3.11+ Agent Daemon (Windows/Linux)" style="text;html=1;strokeColor=none;fillColor=none;align=center;fontSize=12;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1"><mxGeometry x="815" y="88" width="270" height="24" as="geometry" /></mxCell>
+        <mxCell id="ag-ws" value="Async WebSocket Client&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Secret Auth + 30s Heartbeat + docker ps&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="835" y="122" width="230" height="52" as="geometry" /></mxCell>
+        <mxCell id="ag-dk" value="DockerManager (docker-py)&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Containers, PTY Exec, Cgroup Caps&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="835" y="190" width="230" height="52" as="geometry" /></mxCell>
+        <mxCell id="ag-tun" value="TunnelManager (cloudflared + WS Mux)&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;TUNNEL_OPEN / DATA / CLOSE&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="835" y="258" width="230" height="54" as="geometry" /></mxCell>
+        <mxCell id="ag-mon" value="SystemMonitor (psutil) + OTA Updater&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;CPU/RAM/Disk Telemetry &amp; Self-Update&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="835" y="330" width="230" height="52" as="geometry" /></mxCell>
+
+        <!-- Docker Engine & Cloudflared -->
+        <mxCell id="dk-eng" value="Docker Engine Daemon&lt;br&gt;&lt;font style=&quot;font-size: 9px&quot;&gt;Named Pipe (Windows npipe) / Unix Socket&lt;br&gt;Managed via Session-0 Scheduled Task&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;fontStyle=1" vertex="1" parent="1"><mxGeometry x="815" y="475" width="270" height="105" as="geometry" /></mxCell>
+        <mxCell id="conts" value="Sandboxed Containers (Isolated Namespaces)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0066CC;strokeColor=#001DBC;fontColor=#ffffff;fontSize=11;fontStyle=1" vertex="1" parent="1"><mxGeometry x="815" y="625" width="270" height="55" as="geometry" /></mxCell>
+
+        <!-- Legend & Latency Summary -->
+        <mxCell id="stats-box" value="Implemented IPC &amp; Performance Targets&lt;br&gt;&lt;font style=&quot;font-size: 10px; font-weight: normal&quot;&gt;&lt;br&gt;- HTTPS REST: JSON over TLS (&lt;150ms typical)&lt;br&gt;- WSS /ws/terminal: PTY keystrokes (&lt;50ms campus LAN)&lt;br&gt;- WSS /ws/tunnel: Base64 TCP frames to loopback ports&lt;br&gt;- WSS /ws/agent: Outbound control + 30s heartbeats&lt;br&gt;- JDBC SSL: HikariCP pooled queries to Neon PostgreSQL&lt;br&gt;- IPC Local: Named Pipe / Unix Socket to Docker Engine&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9e6;strokeColor=#CC9900;fontSize=11;fontStyle=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8" vertex="1" parent="1"><mxGeometry x="50" y="415" width="330" height="175" as="geometry" /></mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e1" value="HTTPS/REST (JWT)" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#0066CC;fontStyle=1;fontSize=9" edge="1" parent="1" source="react" target="rest-ctrl"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" value="WSS Terminal / Tunnel" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#9C27B0;fontStyle=1;fontSize=9" edge="1" parent="1" source="xterm" target="ws-hdl"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" value="WSS Raw TCP Mux" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#e65100;fontStyle=1;fontSize=9" edge="1" parent="1" source="tcp-cli" target="ws-hdl"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4" value="JDBC SSL" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#b85450;fontStyle=1;fontSize=9" edge="1" parent="1" source="jpa-repo" target="db"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e5" value="Persistent WSS (/ws/agent)" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#CC0000;fontStyle=1;fontSize=9" edge="1" parent="1" source="ws-hdl" target="ag-ws"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e6" value="Named Pipe / Unix Socket" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#7B1FA2;fontStyle=1;fontSize=9" edge="1" parent="1" source="ag-box" target="dk-eng"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e7" value="cgroups / ns Spawn" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#001DBC;fontStyle=1;fontSize=9" edge="1" parent="1" source="dk-eng" target="conts"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,966 @@
+%===============================================================================
+% CampusCompute - B.Tech Major Project Final Report (UPES SoCS End-Term Format)
+% Merged structure: Official UPES End-Term Word Format + Academic Report Depth
+% School of Computer Science, University of Petroleum & Energy Studies, Dehradun
+%===============================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+% --- Core Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[top=1in, bottom=1in, left=1.25in, right=1in]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+
+% --- Line Spacing ---
+\onehalfspacing
+
+% --- Color Palette (Formal Academic UPES Print Styling) ---
+\definecolor{upesnavy}{HTML}{000000}
+\definecolor{ccblue}{HTML}{1565C0}
+\definecolor{ccteal}{HTML}{00695C}
+\definecolor{codebg}{HTML}{F7F9FC}
+\definecolor{codeborder}{HTML}{D0D7DE}
+\definecolor{graytext}{HTML}{333333}
+
+% --- Listings Configuration (Matches Minor Reference Report Styling) ---
+\lstset{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeborder},
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=t,
+    numbers=left,
+    numberstyle=\tiny\color{graytext},
+    numbersep=6pt,
+    tabsize=2,
+    showstringspaces=false,
+    keywordstyle=\color{ccblue}\bfseries,
+    commentstyle=\color{ccteal}\itshape,
+    stringstyle=\color{purple!70!black}
+}
+\renewcommand{\lstlistingname}{Listing}
+
+% --- Chapter & Section Styling (Matches UPES End-Term Word Template) ---
+\titleformat{\chapter}[block]
+  {\normalfont\Large\bfseries\centering}
+  {\thechapter.}
+  {0.6em}
+  {\MakeUppercase}
+\titleformat{name=\chapter,numberless}[block]
+  {\normalfont\Large\bfseries\centering}
+  {}
+  {0pt}
+  {}
+\titlespacing*{\chapter}{0pt}{8pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries}
+  {\thesection.}
+  {0.7em}
+  {}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsection.}
+  {0.7em}
+  {}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsubsection.}
+  {0.7em}
+  {}
+
+% --- Headers & Footers (Bottom-right page numbering matching Word template) ---
+\setlength{\headheight}{14.5pt}
+\addtolength{\topmargin}{-2.5pt}
+\fancypagestyle{plain}{%
+    \fancyhf{}%
+    \fancyfoot[R]{\thepage}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \renewcommand{\footrulewidth}{0pt}%
+}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{graytext}\textit{CampusCompute: Private Academic Cloud}}
+\fancyhead[R]{\small\color{graytext}\textit{UPES School of Computer Science}}
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% --- Helper Command for Diagrams ---
+\newcommand{\ccdiagram}[4]{%
+    \begin{figure}[H]
+        \centering
+        \IfFileExists{#1}{%
+            \includegraphics[width=#4\textwidth,keepaspectratio]{#1}%
+        }{%
+            \fbox{\parbox{0.88\textwidth}{\centering\vspace{1.2cm}\textbf{Diagram Source Available: \texttt{#1}}\\[4pt]\small Export corresponding \texttt{.drawio} file from \texttt{reports/diagrams/} to PNG before final PDF printing.\vspace{1.2cm}}}%
+        }
+        \caption{#2}
+        \label{#3}
+    \end{figure}
+}
+
+% --- TOC Naming Overrides (Matches UPES Word Template) ---
+\renewcommand{\contentsname}{\centering\large\bfseries TABLE OF CONTENTS}
+\renewcommand{\listfigurename}{\centering\large\bfseries LIST OF FIGURES}
+\renewcommand{\listtablename}{\centering\large\bfseries LIST OF TABLES}
+
+\begin{document}
+
+%===============================================================================
+% FRONT MATTER (Roman Numerals i, ii, iii, ...)
+%===============================================================================
+\pagenumbering{roman}
+
+% --- PAGE i: TITLE PAGE ---
+\thispagestyle{plain}
+\begin{center}
+    \vspace*{0.1cm}
+    {\normalsize \textbf{A PROJECT REPORT}\par}
+    \vspace{0.3cm}
+    \rule{\textwidth}{1.2pt}\\[6pt]
+    {\Large \textbf{``CAMPUSCOMPUTE''}}\\[4pt]
+    {\large \textbf{A Private Academic Cloud for Utilizing Idle Laboratory Resources}}\\
+    \rule{\textwidth}{1.2pt}
+
+    \vspace{0.5cm}
+    {\normalsize \textit{submitted in partial fulfillment of the requirements for the award of the degree of}\par}
+    \vspace{0.45cm}
+    {\Large \textbf{BACHELOR OF TECHNOLOGY}\par}
+    {\normalsize \textbf{in}\par}
+    {\Large \textbf{COMPUTER SCIENCE \& ENGINEERING}\par}
+    \vspace{0.45cm}
+    {\normalsize \textbf{by}\par}
+    \vspace{0.25cm}
+
+    \begin{tabular}{|p{4.8cm}|c|}
+        \hline
+        \textbf{Name} & \textbf{Roll No.} \\
+        \hline
+        Kuldeep Chaudhary & R2142231020 \\
+        \hline
+        Rishu Raj & R2142230992 \\
+        \hline
+        Daksh Mehrotra & R2142231932 \\
+        \hline
+        Krishna Bisht & R2142231009 \\
+        \hline
+    \end{tabular}
+
+    \vspace{0.55cm}
+    {\normalsize \textit{under the guidance of}\par}
+    \vspace{0.18cm}
+    {\large \textbf{Dr. Mohd. Hanief Wani}\par}
+    {\normalsize Assistant Professor, School of Computer Science, UPES\par}
+
+    \vspace{0.45cm}
+    \IfFileExists{upes_logo.png}{%
+        \includegraphics[width=6.0cm]{upes_logo.png}\par
+    }{%
+        \vspace{2.0cm}
+    }
+    \vspace{0.35cm}
+
+    {\large \textbf{School of Computer Science}\par}
+    {\large \textbf{University of Petroleum \& Energy Studies}\par}
+    {\normalsize Bidholi, Via Prem Nagar, Dehradun, Uttarakhand -- 248007\par}
+    \vspace{0.28cm}
+    {\large \textbf{December -- 2026}\par}
+\end{center}
+
+% --- PAGE ii: CANDIDATE'S DECLARATION ---
+\clearpage
+\thispagestyle{plain}
+\setcounter{page}{2}
+\begin{center}
+    {\Large \textbf{CANDIDATE'S DECLARATION}}
+\end{center}
+\vspace{0.7cm}
+
+\noindent We hereby certify that the project work entitled \textbf{``CampusCompute: A Private Academic Cloud for Utilizing Idle Laboratory Resources''} in partial fulfillment of the requirements for the award of the Degree of \textbf{Bachelor of Technology in Computer Science and Engineering} with specializations in \textbf{Cloud Computing and Virtualization Technologies} and \textbf{FullStack AI} and submitted to the \textbf{Department of Systemics, School of Computer Science, University of Petroleum \& Energy Studies, Dehradun}, is an authentic record of our work carried out during a period from \textbf{August, 2026 to December, 2026} under the supervision of \textbf{Dr. Mohd. Hanief Wani, Assistant Professor SOCS at UPES}.
+
+\vspace{0.45cm}
+\noindent The matter presented in this project has not been submitted by us for the award of any other degree of this or any other University.
+
+\vspace{1.0cm}
+\noindent
+\begin{tabular}{@{}p{7.5cm} p{6cm}@{}}
+    \textbf{Kuldeep Chaudhary} & \textbf{Roll No.: R2142231020} \\[10pt]
+    \textbf{Rishu Raj}         & \textbf{Roll No.: R2142230992} \\[10pt]
+    \textbf{Daksh Mehrotra}    & \textbf{Roll No.: R2142231932} \\[10pt]
+    \textbf{Krishna Bisht}     & \textbf{Roll No.: R2142231009} \\
+\end{tabular}
+
+\vspace{0.9cm}
+\noindent This is to certify that the above statement made by the candidates is correct to the best of my knowledge.
+
+\vspace{1.5cm}
+\noindent
+\begin{tabular}{@{}p{7.2cm} p{7.0cm}@{}}
+    Date: \rule{3.5cm}{0.4pt} 2026 & \hfill \textbf{Dr. Mohd. Hanief Wani} \\
+    Project Guide & \hfill Assistant Professor, SOCS, UPES
+\end{tabular}
+
+% --- PAGE iii: ACKNOWLEDGEMENT ---
+\clearpage
+\thispagestyle{plain}
+\begin{center}
+    {\Large \textbf{\underline{ACKNOWLEDGEMENT}}}
+\end{center}
+\vspace{0.75cm}
+
+\noindent We wish to express our deep gratitude to our guide, \textbf{Dr. Mohd. Hanief Wani}, for all advice, encouragement and constant support he has given us throughout our project work. This work would not have been possible without his support and valuable suggestions.
+
+\vspace{0.4cm}
+\noindent We sincerely thank our respected \textbf{Dr. Chritalin Nelson}, Head of Department, School of Computer Science, for his great support in doing our major project.
+
+\vspace{0.4cm}
+\noindent We are also grateful to the \textbf{Dean, School of Computer Science, UPES} for giving us the necessary facilities to carry out our project work successfully. We also thank our Course Coordinator, \textbf{Mohd Farooq}, and our Activity Coordinator, \textbf{Neetu Singh}, for providing timely support and information during the completion of this project.
+
+\vspace{0.4cm}
+\noindent We would like to thank all our \textbf{friends} for their help and constructive criticism during our project work. Finally, we have no words to express our sincere gratitude to our \textbf{parents} who have shown us this world and for every support they have given us.
+
+\vspace{1.3cm}
+\noindent
+\small
+\begin{tabular*}{\textwidth}{@{}l@{\extracolsep{\fill}}cccc@{}}
+    \textbf{Name}     & Kuldeep Chaudhary & Rishu Raj   & Daksh Mehrotra & Krishna Bisht \\[8pt]
+    \textbf{Roll No.} & R2142231020       & R2142230992 & R2142231932    & R2142231009 \\
+\end{tabular*}
+\normalsize
+
+% --- PAGE iv: ABSTRACT ---
+\clearpage
+\thispagestyle{plain}
+\begin{center}
+    {\Large \textbf{ABSTRACT}}
+\end{center}
+\vspace{0.05cm}
+\begin{spacing}{1.15}
+\noindent Higher-education institutions maintain thousands of high-specification laboratory workstations dedicated to scheduled instructional sessions during regular daytime hours. Outside scheduled classes---including evenings, nights, weekends, and unscheduled gaps---approximately 60--75\% of this computational capacity remains completely idle while still incurring baseline power and facility expenses. Simultaneously, Computer Science and Engineering students frequently incur out-of-pocket charges on public cloud providers (AWS, GCP, Azure) or face laptop hardware bottlenecks when running Dockerized backend services, relational databases, distributed software stacks, or programming sandboxes.
+
+\vspace{0.08cm}
+\noindent \textbf{CampusCompute} addresses this imbalance by transforming existing campus laboratory workstations into a governed, multi-tenant private Infrastructure-as-a-Service (IaaS) cloud platform. The system comprises three core distributed layers: (1) a \textbf{Spring Boot 3.2 Control Plane} backed by Neon PostgreSQL, providing JWT role-based access control, adaptive multi-factor device scheduling, duration-aware timetable conflict prevention, WebSocket terminal/tunnel proxying, and automated container lifecycle governance; (2) a \textbf{React 18 / Material UI Multi-Portal Web Application} hosted on Vercel CDN exposing dedicated workspaces for Organization Administrators, Lab Faculty, and Students; and (3) a lightweight \textbf{Python Agent Daemon and Two-Step Windows Service Installer} running natively on laboratory PCs to manage sandboxed Docker containers, stream real-time telemetry, recover Docker in Session 0, and expose container services cleanly.
+
+\vspace{0.08cm}
+\noindent Key implemented innovations include an \textbf{Adaptive 5-Factor Scoring Scheduler} with hard governance gates that block faculty-less (closed) labs and class timetable overlaps across the full requested container lifetime; a \textbf{48-Hour Sweep-Line Resource \& Time Availability Engine} displaying per-node free slots, duration matrices, and earliest future launch windows before workload submission; \textbf{Lab-Scoped Faculty Governance} enabling one-time or recurring IANA-timezone bookings alongside inspection and control of containers running on assigned lab hardware; \textbf{Zero-Configuration Public Access} via ephemeral Cloudflare Quick Tunnels and a TCP-over-WebSocket bridge (\texttt{cc\_tunnel\_<port>.py}); and a \textbf{Two-Step Enrollment Flow} exchanging single-use 10-minute tokens for persistent per-node secrets.
+
+\vspace{0.08cm}
+\noindent The implemented system is verified through 26 automated unit tests (20 Java JUnit 5 tests and 6 Python \texttt{unittest} tests), production Vite builds, and live multi-device testing across heterogeneous physical Windows nodes. Financial modeling for a 300-machine campus deployment projects net annual savings exceeding \textbf{INR 59.2 lakhs} compared to equivalent public cloud usage, achieving break-even within the first semester.
+\end{spacing}
+
+% --- TABLE OF CONTENTS, LIST OF FIGURES, LIST OF TABLES ---
+\clearpage
+\thispagestyle{plain}
+\setcounter{tocdepth}{1}
+\tableofcontents
+
+\clearpage
+\thispagestyle{plain}
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\listoffigures
+
+\clearpage
+\thispagestyle{plain}
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\listoftables
+
+%===============================================================================
+% MAIN BODY (Arabic Numerals starting Page 1)
+%===============================================================================
+\clearpage
+\pagenumbering{arabic}
+\pagestyle{fancy}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 1: INTRODUCTION
+%-------------------------------------------------------------------------------
+\chapter{INTRODUCTION}
+
+\section{History and Background}
+Over the past two decades, Computer Science and Engineering education has shifted decisively from standalone single-file programming assignments toward hands-on systems engineering, Linux server administration, microservice orchestration, relational database management, and cloud-native web deployment. While universities invest substantial capital into equipping modern academic laboratories with multi-core workstations (typically 8--16 cores and 16--64\,GB RAM), traditional scheduling restricts physical lab occupancy primarily to daytime instructional hours (09:00--17:00, Monday through Friday). Outside those windows---during evenings, nights, weekends, and unscheduled gaps between lab batches---more than 120 hours per week (nearly 70\% of total calendar capacity) sit idle while facilities continue paying baseline hardware depreciation and overhead.
+
+Concurrently, OS-level containerization led by Docker~\cite{docker} revolutionized software isolation, offering near-native compute performance without the multi-gigabyte memory overhead of traditional hardware Virtual Machines (VMs). In parallel, managed edge-tunneling technologies such as Cloudflare Tunnels~\cite{cloudflared} and browser terminal emulators like \texttt{xterm.js}~\cite{xterm} made zero-configuration reverse access practical over standard HTTPS/WebSocket transports. \textbf{CampusCompute} unites these technologies to convert dormant campus laboratory computers into a safe, academic-timetable-governed private cloud without disrupting daytime coursework.
+
+\section{Requirement Analysis}
+
+\subsection{Main Objective}
+The primary objective of \textbf{CampusCompute} is to design, implement, and deploy a multi-tenant, timetable-governed private container cloud that elevates university laboratory hardware utilization from under 35\% toward 75\%+ without purchasing dedicated server-rack hardware, while providing students with an intuitive self-service sandbox platform and zero disruption to scheduled classes.
+
+\subsection{Sub-Objectives}
+The project fulfills five technical implementation objectives and five academic governance objectives:
+
+\subsubsection{Technical Implementation Objectives}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Modular Cloud Control Plane:} Engineer a Java 17 / Spring Boot 3.2 orchestrator backed by Neon PostgreSQL supporting multi-tenant organizations, stateless JWT RBAC, HikariCP pooling, and startup enum constraint synchronization.
+    \item \textbf{Adaptive Duration-Aware Scheduler:} Select optimal lab nodes using weighted 5-factor scoring (CPU, RAM, load spread, reservation proximity, and reliability) paired with hard closed-lab and full-lifetime booking overlap gates.
+    \item \textbf{48-Hour Sweep-Line Availability Engine:} Execute in-memory event sweeps over reservations and active container expirations to compute per-duration feasibility matrices and earliest launch slots in under 5\,ms.
+    \item \textbf{Zero-Config Edge Agent \& Tunnels:} Deliver a Python 3.11+ background daemon with Docker cgroup isolation, Session-0 Windows recovery, persistent outbound WebSockets, Cloudflare HTTPS Quick Tunnels, raw TCP-over-WS bridging, and signed OTA self-updates.
+    \item \textbf{Multi-Portal React SPA:} Build dedicated Student, Lab Faculty, Organization Admin, and Root workspaces using React 18, Material UI v5, Redux Toolkit, Axios, and \texttt{xterm.js}.
+\end{enumerate}
+
+\subsubsection{Academic Governance Objectives}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Zero Classroom Interference:} Strictly isolate closed/faculty-less labs and block new launches or container restarts during scheduled classes evaluated in each booking's local IANA timezone.
+    \item \textbf{Lab-Scoped Faculty Control:} Empower Lab Faculty to manage room bookings and inspect, stop, or delete student containers executing specifically on hardware in their supervised labs.
+    \item \textbf{Streamlined Cohort Onboarding:} Provide bulk CSV user import with automatic temporary passwords and mandatory first-login password rotation.
+    \item \textbf{Resilient Two-Step Node Enrollment:} Separate lengthy Docker/WSL installation from 10-minute single-use token exchange to eliminate onboarding timeouts on fresh lab desktops.
+    \item \textbf{Diagnostic Student Feedback:} Pinpoint exact unavailability reasons (offline, closed lab, class overlap, or oversized request) so students adjust duration or resources effortlessly.
+\end{enumerate}
+
+\section{Scope and Beneficiaries}
+CampusCompute targets engineering institutions operating physical computer laboratories across multiple departments:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Students:} Gain instant terminal and web access to isolated Ubuntu shells, Nginx servers, Python/Node.js runtimes, and PostgreSQL instances from hostels at zero cloud cost.
+    \item \textbf{Lab Faculty:} Retain deterministic governance over assigned physical labs, scheduling one-time assessments or recurring weekly classes while retaining authority over active lab workloads.
+    \item \textbf{Organization Administrators:} Onboard PCs cleanly in under 5 minutes per workstation, manage lab assignments and faculty ownership transfers safely, export cluster CSV metrics, and enforce institutional student quotas.
+\end{itemize}
+
+\section{PERT Chart, Critical Path and Project Timeline}
+Development spanned 17 structured weeks from August 2026 to December 2026 using Project Evaluation and Review Technique (PERT) milestones to manage module dependencies cleanly:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Critical Path:} Requirements \& SRS $\rightarrow$ PostgreSQL Domain \& RBAC $\rightarrow$ Scheduler \& WebSocket Gateway $\rightarrow$ Python Agent \& Two-Step Installer $\rightarrow$ Duration-Aware Governance \& 48h Availability Engine $\rightarrow$ Multi-Node Verification.
+    \item \textbf{Risk Mitigation:} Early live-deployment risks---specifically UTC cloud server vs. IST booking drift, slow WSL2 downloads expiring 10-minute tokens, and Windows Session-0 Docker deadlocks---were identified iteratively and mitigated through explicit IANA \texttt{ZoneId} storage, two-step enrollment separation, and SYSTEM-level Scheduled Task recovery.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Detailed Project Timeline and Milestones (17 Weeks)}
+    \label{tab:milestones}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{}p{3.2cm}p{5.5cm}p{1.8cm}X@{}}
+        \toprule
+        \textbf{Phase / Task} & \textbf{Key Activities} & \textbf{Duration} & \textbf{Deliverables} \\
+        \midrule
+        \multicolumn{4}{@{}c@{}}{\textbf{Phase 1: Planning, Requirements \& SRS (3 Weeks)}} \\
+        \midrule
+        Requirements Analysis & Campus lab utilization audit, role stories, quota modeling & 1.5 weeks & UPES SRS Document \\
+        System Design & UML use cases, ER schema, adaptive scheduling model & 1.5 weeks & Architecture Blueprints \\
+        \midrule
+        \multicolumn{4}{@{}c@{}}{\textbf{Phase 2: Core Control Plane \& Persistence (4 Weeks)}} \\
+        \midrule
+        Backend \& DB Setup & Spring Boot 3.2 APIs, Neon PostgreSQL, HikariCP, JWT RBAC & 2 weeks & Auth \& Org REST APIs \\
+        Scheduler \& Lifecycle & 5-factor adaptive strategy, 8-state container machine, WS broker & 2 weeks & \texttt{SchedulerService} \& Reaper \\
+        \midrule
+        \multicolumn{4}{@{}c@{}}{\textbf{Phase 3: Edge Agent, Tunneling \& Installer (4 Weeks)}} \\
+        \midrule
+        Agent Daemon & \texttt{docker-py} sandboxing, 30s heartbeats, \texttt{xterm.js} PTY & 2 weeks & Cross-platform Agent \\
+        Tunneling \& OTA & \texttt{cloudflared} quick tunnels, raw TCP mux, signed OTA updater & 1 week & Public URLs \& TCP Bridge \\
+        Windows Installer & Tkinter GUI, WSL2/Docker install, Session-0 Task, 2-step token & 1 week & \texttt{installer.exe} \\
+        \midrule
+        \multicolumn{4}{@{}c@{}}{\textbf{Phase 4: Governance, Availability Engine \& Portals (3 Weeks)}} \\
+        \midrule
+        Timetable \& Labs & Optional-faculty labs, transfer dialogs, IANA TZ bookings, Faculty Containers & 1.5 weeks & Lab Faculty Portal \\
+        Availability Explorer & Duration matrix, 48h sweep-line solver, Earliest Window Finder & 1.5 weeks & Student Availability UI \\
+        \midrule
+        \multicolumn{4}{@{}c@{}}{\textbf{Phase 5: Automated Testing, Physical Validation \& Report (3 Weeks)}} \\
+        \midrule
+        Verification \& Docs & 20 JUnit + 6 Python tests, 3-node lab tests, UPES final report & 3 weeks & Test Report \& Final PDF \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 2: SYSTEM ANALYSIS
+%-------------------------------------------------------------------------------
+\chapter{SYSTEM ANALYSIS}
+
+\section{Existing System Analysis}
+Before designing CampusCompute, four common academic computing paradigms were analyzed against real university laboratory constraints:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Public Cloud Platforms (AWS EC2, Google Cloud, Azure):} Offer instant scalability and developer-friendly dashboards, yet impose recurring monthly subscription charges, billing/credit card barriers for undergraduate students, and steep cloud egress/storage overheads when scaled to entire cohorts.
+    \item \textbf{On-Premise Enterprise Clouds (OpenStack, Bare-Metal Kubernetes):} Provide institutional data sovereignty but demand dedicated high-availability server racks, Linux-only bare-metal imaging (incompatible with dual-purpose Windows instructional labs), and full-time DevOps personnel.
+    \item \textbf{Traditional Virtual Desktop Infrastructure (VMware Horizon, Citrix VDI):} Focus on heavyweight full-desktop streaming with high commercial licensing fees and static multi-gigabyte VM memory footprints unsuitable for rapid self-service container coursework.
+    \item \textbf{Ad-Hoc Direct SSH Access to Lab PCs:} Fails behind multi-layer campus NAT routers, risks student interference with host operating systems during daytime classes, and lacks resource quotas, timetable locking, or browser access.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Comparative Analysis: Existing Compute Paradigms vs. CampusCompute}
+    \label{tab:comparison}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{}p{2.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Criterion} & \textbf{Public Cloud (AWS/GCP)} & \textbf{On-Prem OpenStack / K8s} & \textbf{Traditional VDI (Citrix)} & \textbf{CampusCompute} \\
+        \midrule
+        Capital / OpEx & High recurring monthly fees & High server CAPEX \& rack space & High commercial license fees & Near zero (reuses lab PCs) \\
+        Setup Effort & Fast account, credit card gate & Weeks of Linux cluster tuning & Dedicated IT administrators & $<5$ min per Windows PC \\
+        Lab Timetable Awareness & Not applicable & None natively & Manual maintenance windows & Automatic faculty schedule blocking \\
+        OS Flexibility & Full cloud VM & Bare-metal Linux required & Windows/VDI hypervisor & Runs alongside Windows 10/11 \& Linux \\
+        Student Experience & Complex IAM & CLI / \texttt{kubectl} steep curve & Heavy desktop streaming & Modern portal + preset launcher \\
+        Port Exposure & Native public IP & Ingress controller setup & VPN / gateway required & One-click Quick Tunnel \& TCP bridge \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Motivations for the Project}
+
+\subsection{Institutional and Economic Motivations}
+To quantify institutional value, CampusCompute was modeled against equivalent public cloud pricing for a 300-workstation engineering campus (average 4 cores, 16\,GB RAM, 55\% idle compute availability outside class schedules):
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Harvested Compute Pool:} $300\ \text{PCs} \times 4\ \text{cores} \times 55\% \approx 660$ virtual compute cores and $\approx 2.6\,\text{TB}$ RAM reclaimed across academic semesters.
+    \item \textbf{Public Cloud Equivalent Cost:} Provisioning equivalent 2\,vCPU / 4\,GB containers across active student cohorts on AWS EC2 / Lightsail totals approximately \textbf{INR 62.5 lakhs annually}.
+    \item \textbf{CampusCompute Operating Cost:} Running only the cloud-native control plane on Render (Spring Boot) + Neon (PostgreSQL) + Vercel (CDN) costs roughly \textbf{INR 1.5--3.3 lakhs annually}, producing net annual institutional savings exceeding \textbf{INR 59.2 lakhs} (94--97\% reduction).
+\end{itemize}
+
+\subsection{Technological Motivations}
+Mature managed cloud services (Vercel Edge CDN, Render WebSocket-capable containers, Neon serverless PostgreSQL), outbound Edge reverse tunneling (\texttt{cloudflared}), and Windows native Python packaging (\texttt{PyInstaller}, \texttt{docker-py}, \texttt{psutil}) make it practical for four B.Tech engineers to build a production-grade distributed cloud platform operable behind institutional firewalls without modifying campus routers.
+
+\section{Proposed System}
+
+\subsection{Core Philosophy and Design Principles}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Zero Disruption to Daytime Teaching:} Laboratories belong to faculty timetables first. Standalone nodes run 24/7, while supervised labs strictly honor faculty-created bookings and closed labs without faculty stay blocked.
+    \item \textbf{Outbound-Only Campus Edge Networking:} Lab PCs initiate encrypted outbound WSS sessions (\texttt{443}) to the control plane, avoiding university firewall rules or public IP allocation.
+    \item \textbf{Predictable Student Self-Service:} Combining preset launchers, duration selection (\texttt{lifetimeMs}), and a 48-hour sweep-line Availability Explorer turns container placement from blind trial-and-error into deterministic scheduling.
+\end{enumerate}
+
+\subsection{Three-Layer Architecture Overview}
+CampusCompute organizes runtime components across three cleanly separated tiers:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Presentation Layer (Vercel CDN):} Serves a responsive React 18 / Material UI v5 single-page application routing users automatically into Student, Lab Faculty, Org Admin, and Root dashboards, alongside \texttt{xterm.js} interactive consoles.
+    \item \textbf{Control Plane Layer (Render + Neon PostgreSQL):} Coordinates authentication, RBAC, quota checks, adaptive duration-aware scheduling, 48-hour availability solving, 5-minute TTL container expiration sweeping, and WebSocket terminal/tunnel multiplexing.
+    \item \textbf{Campus Edge Layer (Campus PCs + Cloudflare Edge):} Runs native Python 3.11+ daemons inside university labs controlling isolated Docker containers, collecting 30s hardware telemetry, recovering Docker in Session 0, and spawning ephemeral \texttt{*.trycloudflare.com} quick tunnels.
+\end{itemize}
+
+\section{System Modules and Features}
+
+\begin{table}[H]
+    \centering
+    \caption{Detailed System Modules and Cross-Layer Responsibilities}
+    \label{tab:modules}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{}p{3.0cm}p{3.8cm}>{\raggedright\arraybackslash}X p{2.4cm}@{}}
+        \toprule
+        \textbf{Module} & \textbf{Description} & \textbf{Key Features} & \textbf{Primary Tier} \\
+        \midrule
+        Identity \& RBAC Auth & Authentication \& brute-force defense & HMAC-SHA256 JWT, BCrypt, 5/min HTTP 429 rate limit, forced 1st-login password rotation & Control Plane \\
+        Adaptive Scheduler & Weighted duration-aware placement & 5-factor score, closed/no-faculty lab blocks, IANA TZ overlaps, Restart Guard & Control Plane \\
+        48h Availability Engine & Real-time timeline \& slot solver & Sweep-line timeline, Duration Matrix (30m--24h), Earliest Window Finder, paused counters & Control Plane \\
+        Lab Faculty Governance & Timetable \& room container control & Open/Booked status cards, 1-time/recurring bookings, lab-scoped Stop/Delete & Faculty Portal \\
+        Org Admin Management & Fleet, labs \& cohort admin & Optional-faculty labs, transfer confirmation, CSV cohort upload, CSV metrics export & Admin Portal \\
+        Compute Edge Agent & Native Windows/Linux node daemon & \texttt{docker-py} sandboxing, 30s \texttt{docker ps} sync, Session-0 recovery, OTA updater & Lab Nodes \\
+        Zero-Config Access & Multi-protocol container reachability & \texttt{xterm.js} PTY \texttt{/ws/terminal}, \texttt{cloudflared} HTTPS URLs, \texttt{cc\_tunnel} TCP bridge & Agent + Edge \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Non-Functional and Security Requirements}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Latency \& Responsiveness:} Standard metadata REST calls respond under 150\,ms under nominal load; WebSocket terminal keystrokes round-trip under 50\,ms on campus LANs; 48h sweep-line availability computations finish in under 5\,ms.
+    \item \textbf{Fault Tolerance \& Consistency:} Nodes silent beyond 90 seconds transition automatically to \texttt{OFFLINE}. Agents report live running Docker IDs every 30 seconds to eliminate state drift, while a 5-minute \texttt{@Scheduled} reaper stops expired containers.
+    \item \textbf{Security Hardening:} HTTP responses include \texttt{Content-Security-Policy (CSP)}, \texttt{X-Frame-Options: SAMEORIGIN}, and \texttt{X-Content-Type-Options: nosniff}; containers execute with \texttt{--cap-drop=ALL}, \texttt{no-new-privileges}, cgroup CPU/RAM/PID bounds, and loopback-only (\texttt{127.0.0.1}) port publishing.
+\end{enumerate}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 3: SYSTEM DESIGN
+%-------------------------------------------------------------------------------
+\chapter{SYSTEM DESIGN}
+
+All architectural, behavioral, and object-oriented system diagrams were updated inside \texttt{reports/diagrams/} to reflect the complete implemented production platform.
+
+\section{High-Level System Architecture}
+Figure~\ref{fig:sysarch} illustrates the four-tier distribution separating the Vercel frontend portals, Spring Boot cloud control plane, Neon PostgreSQL persistence, and campus edge agents with Cloudflare Quick Tunnels.
+
+\ccdiagram{diagrams/1_system_architecture.png}{Implemented High-Level System Architecture (Vercel SPA, Render Spring Boot Control Plane, Neon PostgreSQL, Edge Agent, and Cloudflare Tunneling)}{fig:sysarch}{0.95}
+
+\section{Multi-Layer Security Architecture}
+Defense-in-depth spans authentication rate limiting, four-role RBAC isolation, two-step 10-minute token enrollment, non-privileged container sandboxing, and lab timetable governance (Figure~\ref{fig:secarch}).
+
+\ccdiagram{diagrams/5_security_architecture.png}{Multi-Layer Security Architecture and RBAC Isolation Model}{fig:secarch}{0.92}
+
+\section{Production Deployment Architecture}
+Figure~\ref{fig:deploy} depicts the production cloud-hybrid deployment combining managed cloud hosting (Vercel, Render, Neon, GitHub Releases, Cloudflare) with behind-NAT laboratory desktops (\texttt{LAPTOP-IQ7I38PQ}, \texttt{DESKTOP-VAQKV4S}, \texttt{TSK}, \texttt{SOCS LAB 2}).
+
+\ccdiagram{diagrams/6_deployment_architecture.png}{Production Cloud-Hybrid Deployment Architecture Across Campus Labs}{fig:deploy}{0.95}
+
+\section{Use Case Modeling (Level 2)}
+Figure~\ref{fig:usecase} captures all functional boundaries across four primary actors: \textbf{Student}, \textbf{Lab Faculty}, \textbf{Organization Admin}, and \textbf{Compute Agent}.
+
+\ccdiagram{diagrams/8_use_case_diagram.png}{Level 2 UML Use Case Diagram Across Four System Actors}{fig:usecase}{0.95}
+
+\subsection{Primary Use Case Specifications}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{UC1 --- Rate-Limited Login \& First-Login Password Rotation:}
+    \emph{Actor:} All Users. \emph{Main Flow:} User submits credentials $\rightarrow$ Rate limiter verifies $\le 5$ attempts/min $\rightarrow$ BCrypt hash verified $\rightarrow$ JWT issued with role claim; if \texttt{must\-Change\-Password=true}, user is routed immediately to mandatory password update. \emph{Alternative Flow:} Exceeding threshold triggers HTTP \texttt{429}.
+    \item \textbf{UC2 --- Inspect 48h Resource \& Time Availability:}
+    \emph{Actor:} Student. \emph{Main Flow:} Student opens Availability Explorer $\rightarrow$ \texttt{Availability\-Service} sweeps 48h reservations and container expirations $\rightarrow$ UI renders Duration Matrix (\texttt{30m}--\texttt{24h}), per-node Gantt strips, and Earliest Window Finder $\rightarrow$ Clicking \emph{Use Duration} pre-fills container launcher.
+    \item \textbf{UC3 --- Duration-Validated Container Launch:}
+    \emph{Actor:} Student. \emph{Precondition:} Authenticated student within quota. \emph{Main Flow:} Selects preset/specs + duration (\texttt{lifetimeMs}) $\rightarrow$ \texttt{Scheduler\-Service} filters offline/closed/booked labs across \texttt{[now, now+lifetimeMs]} and selects top 5-factor node $\rightarrow$ Agent spawns Docker sandbox and confirms \texttt{RUNNING} with dynamic port mappings. \emph{Alternative Flow:} Diagnostic \texttt{NoDevice\-Available\-Exception} pinpoints bottleneck.
+    \item \textbf{UC4 --- Expose Service URL / Download TCP Bridge:}
+    \emph{Actor:} Student. \emph{Main Flow:} Clicks \emph{Public Access} $\rightarrow$ For HTTP, \texttt{EXPOSE\_PORT} spawns \texttt{cloudflared} and persists \texttt{https://*.trycloudflare.com}; for databases (PostgreSQL), downloads \texttt{cc\_tunnel\_<port>.py} bound to \texttt{/ws/tunnel/\{id\}/\{port\}?token=<jwt>}.
+    \item \textbf{UC5 --- Book One-Time or Recurring Lab Timetables:}
+    \emph{Actor:} Lab Faculty. \emph{Main Flow:} Selects assigned lab + dates/weekly day + purpose $\rightarrow$ Frontend attaches browser IANA \texttt{ZoneId} $\rightarrow$ Stored directly on \texttt{Lab} entity; all pooling onto that room locks strictly inside booked intervals.
+    \item \textbf{UC6 --- Lab-Scoped Container Stop/Delete:}
+    \emph{Actor:} Lab Faculty. \emph{Main Flow:} Opens \texttt{/faculty/containers} $\rightarrow$ Backend calls \texttt{findBy\-Device\-Lab\-Faculty\-Id\-With\-Details} $\rightarrow$ Faculty stops or deletes student containers running on their assigned lab PCs cleanly.
+    \item \textbf{UC7 --- Optional-Faculty Labs, Ownership Transfers \& 2-Step Node Onboarding:}
+    \emph{Actor:} Org Admin. \emph{Main Flow:} Creates lab (faculty optional; \texttt{CLOSED} if omitted), transfers faculty ownership via confirmation dialog preserving all bookings, bulk-uploads CSV cohorts, and issues 10-minute onboarding tokens for Step 2 of \texttt{installer.exe}.
+\end{itemize}
+
+\section{Domain Entities and Class Diagram}
+Figure~\ref{fig:classdiag} models the domain entities persisted in Neon PostgreSQL and their collaboration with core scheduling/availability services.
+
+\ccdiagram{diagrams/9_class_diagram.png}{Implemented Domain Model and Core Service Class Diagram}{fig:classdiag}{0.95}
+
+\subsection{Key Classes and Relationships}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Organization (\texttt{Long id}):} Tenant root owning \texttt{users}, \texttt{labs}, and institutional quotas (\texttt{maxContainersPerStudent}, \texttt{maxCpuPerStudent}, \texttt{maxRamBytesPerStudent}).
+    \item \textbf{User (\texttt{Long id}):} Role enum (\texttt{ROOT}, \texttt{ORG\_ADMIN}, \texttt{FACULTY}, \texttt{STUDENT}), \texttt{passwordHash}, \texttt{mustChangePassword}; owns \texttt{Container} records and optionally supervises \texttt{Lab} entities.
+    \item \textbf{Lab (\texttt{Long id}):} Room metadata, \texttt{isActive}, and nullable eager \texttt{faculty} link; hosts \texttt{Device} records and \texttt{Reservation} schedules (preserving schedules cleanly across faculty transfers).
+    \item \textbf{Device (\texttt{Long id}):} Hardware telemetry, \texttt{status} (\texttt{ONLINE}/\texttt{OFFLINE}), \texttt{deviceSecret}, and optional \texttt{lab} reference (\texttt{null} implies 24/7 standalone pool node).
+    \item \textbf{Container (\texttt{Long id}):} Lifecycle state, resource bounds, \texttt{expiresAt}, \texttt{exposedPorts\-Csv}, \texttt{portMappings\-Json}, and \texttt{serviceUrls\-Json}, linking both owner \texttt{User} and host \texttt{Device}.
+    \item \textbf{Reservation (\texttt{Long id}):} \texttt{startTime}, \texttt{endTime}, \texttt{recurring}, \texttt{dayOfWeek}, and explicit IANA \texttt{timeZone}, bound directly to \texttt{Lab}.
+    \item \textbf{EnrollmentToken (\texttt{Long id}):} 10-minute single-use onboarding token exchanged during Step 2 agent registration.
+\end{itemize}
+
+\section{Container Lifecycle State Machine}
+Every container traverses eight AWS-style states driven strictly by agent confirmation, 5-minute TTL sweeps, 30s heartbeat reconciliation, and Restart Lab Guards (Figure~\ref{fig:lifecycle}).
+
+\ccdiagram{diagrams/2_container_lifecycle.png}{Container Lifecycle State Machine Including Expiration and Timetable Guards}{fig:lifecycle}{0.92}
+
+\section{Data Flow Diagram (Context Level)}
+Figure~\ref{fig:dfd} traces student launch/availability/tunnel streams, faculty bookings and lab-scoped container controls, admin governance, and 30s/OTA agent loops.
+
+\ccdiagram{diagrams/10_data_flow_diagram.png}{System Data Flow Diagram (DFD) Across Portals, Scheduler, and Compute Agents}{fig:dfd}{0.92}
+
+\section{Adaptive Scheduling and 48h Availability Workflows}
+Figures~\ref{fig:schedalgo} and~\ref{fig:availalgo} present the internal decision logic of \texttt{SchedulerService} and the 48-hour sweep-line solver inside \texttt{AvailabilityService}.
+
+\ccdiagram{diagrams/3_scheduling_algorithm.png}{Adaptive Duration-Aware Scheduling Algorithm and Governance Gate Flowchart}{fig:schedalgo}{0.92}
+
+\ccdiagram{diagrams/12_availability_timeline.png}{48-Hour Sweep-Line Availability Engine and Earliest Window Solver Flowchart}{fig:availalgo}{0.92}
+
+\section{Sequence, Collaboration, and IPC Diagrams}
+Figure~\ref{fig:seqflow} details the runtime container launch and port-exposure sequence, Figure~\ref{fig:collab} models object-level message passing, and Figure~\ref{fig:ipc} maps all six inter-process communication boundaries across JVM, Python, PostgreSQL, Docker, and browser processes.
+
+\ccdiagram{diagrams/4_container_creation_flow.png}{Container Provisioning and Port Exposure Sequence Flow}{fig:seqflow}{0.95}
+
+\ccdiagram{diagrams/11_collaboration_diagram.png}{UML Object Collaboration Diagram for Duration-Validated Container Launch}{fig:collab}{0.92}
+
+\ccdiagram{diagrams/7_ipc_communication.png}{Inter-Process Communication (REST, WebSocket, Docker API, Tunnel Multiplexing)}{fig:ipc}{0.95}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 4: SYSTEM ARCHITECTURE & CORE MODULES
+%-------------------------------------------------------------------------------
+\chapter{SYSTEM ARCHITECTURE AND CORE MODULES}
+
+\section{Technology Stack}
+Each layer of CampusCompute selects tools tailored for static type safety, low latency, cross-platform lab compatibility, and minimal cloud hosting overhead.
+
+\subsection{Frontend Technologies}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{React 18.x \& Vite:} Component-based architecture bundled cleanly into static production chunks deployed globally via Vercel CDN.
+    \item \textbf{Material UI (MUI v5):} Provides accessible tables, modal confirmation dialogs, color-coded open/booked/closed chips, duration matrices, and timeline progress bars.
+    \item \textbf{Redux Toolkit \& Axios:} Maintains JWT authentication state and wraps REST calls with bearer-token injection plus structured backend error surfacing.
+    \item \textbf{xterm.js:} Delivers full PTY terminal emulation inside browsers connected to \texttt{/ws/terminal/\{id\}}.
+\end{itemize}
+
+\subsection{Backend Control Plane Technologies}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Java 17 \& Spring Boot 3.2.0:} Hosts REST controllers, scheduling/availability services, WebSocket multiplex handlers, and scheduled TTL reapers inside a unified, modular Render deployment.
+    \item \textbf{Spring Security + JJWT + BCrypt:} Enforces stateless JWT validation, sliding-window login throttling (\texttt{5/min}), 10-round BCrypt hashing, and CSP headers.
+    \item \textbf{Spring Data JPA / Hibernate + HikariCP:} Maps relational entities to PostgreSQL cleanly with fetch joins preventing N+1 query overhead.
+\end{itemize}
+
+\subsection{Cloud, Persistence and Edge Tunneling Services}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Neon Managed PostgreSQL 15+:} ACID relational store over TLS holding multi-tenant organizations, devices, reservations, and container state.
+    \item \textbf{Cloudflare Quick Tunnels (\texttt{cloudflared}):} Provides zero-config ephemeral HTTPS reverse proxies (\texttt{*.trycloudflare.com}) directly to sandboxed loopback ports.
+    \item \textbf{GitHub Releases:} Distributes signed Python agent OTA ZIP updates and the Two-Step Windows installer executable (\texttt{campuscompute\_\-installer.exe}).
+\end{itemize}
+
+\subsection{Edge Agent and Windows Service Stack}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Python 3.11+, \texttt{docker-py}, \texttt{websockets}, \texttt{psutil}:} Controls Docker Engine over Named Pipes (Windows) or Unix Sockets (Linux), samples live host CPU/RAM/disk telemetry every 30s, and runs OTA self-upgrades.
+    \item \textbf{PyInstaller, Tkinter, NSSM \& Windows Scheduled Tasks:} Packages the GUI Two-Step Installer and creates \texttt{CampusComputeStartDocker} to launch Docker reliably in Session 0 even on battery power.
+\end{itemize}
+
+\section{Two-Step Windows Installer and Onboarding Module}
+Fresh lab desktops often require 10--15 minutes to download and enable WSL2 and Docker Desktop, which previously expired short-lived 10-minute admin enrollment tokens mid-setup. CampusCompute isolates onboarding into two sequential stages:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Step 1 (Environment Provisioning):} Installs WSL2, Docker Engine/Desktop, Python runtime dependencies, \texttt{CampusComputeStartDocker} Scheduled Task (battery start enabled), and the NSSM Windows Service---requiring no token.
+    \item \textbf{Step 2 (Fresh Token Registration):} Prompts only after Docker verifies healthy, exchanging a fresh 10-minute single-use admin token for a permanent cryptographic \texttt{deviceSecret} saved in local agent configuration.
+\end{enumerate}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 5: IMPLEMENTATION
+%-------------------------------------------------------------------------------
+\chapter{IMPLEMENTATION}
+
+\section{Adaptive Duration-Aware Scheduling Algorithm}
+\texttt{AdaptiveSchedulerStrategy} combines strict academic governance pre-filters (excluding offline, closed/faculty-less labs, or overlapping bookings) with the five-factor weighted composite score ($0.30\,\text{CPU} + 0.30\,\text{RAM} + 0.20\,\text{Load} + 0.15\,\text{ReservationProximity} + 0.05\,\text{Reliability}$), illustrated in Listing~\ref{lst:scheduler}. Additionally, \texttt{Scheduler\-Service} evaluates full requested lifetime (\texttt{[now, now + lifetimeMs]}) across both one-time and recurring IANA \texttt{ZoneId} bookings before returning a host or throwing a pinpointed \texttt{NoDevice\-Available\-Exception}.
+
+\begin{lstlisting}[language=Java,caption={Adaptive Device Filtering and Weighted Scoring in AdaptiveSchedulerStrategy.java},label={lst:scheduler}]
+List<Device> suitableDevices = availableDevices.stream()
+    .filter(device -> {
+        if (device.getLab() == null) {
+            return true; // Standalone nodes stay pooled 24/7
+        }
+        if (!Boolean.TRUE.equals(device.getLab().getIsActive())
+                || device.getLab().getFaculty() == null) {
+            return false; // Block inactive or faculty-less CLOSED labs
+        }
+        return !reservationService.isLabBlockedNow(device.getLab().getId());
+    })
+    .filter(device -> hasEnoughResources(device, request))
+    .toList();
+
+Device bestDevice = suitableDevices.stream()
+    .max(Comparator.comparingDouble(device -> calculateDeviceScore(device, request)))
+    .orElse(null);
+
+// Weighted 5-factor calculation:
+double totalScore =
+    (cpuScore * cpuWeight) +
+    (ramScore * ramWeight) +
+    (loadScore * loadWeight) +
+    (reservationScore * reservationWeight) +
+    (reliabilityScore * reliabilityWeight);
+\end{lstlisting}
+
+\section{48-Hour Sweep-Line Availability Engine}
+To help students select feasible container lifetimes prior to submission, \texttt{Availability\-Service} executes a 48-hour event sweep combining \texttt{Reservation\-Service} schedules with running container \texttt{expiresAt} reclamation timestamps, finding contiguous open launch slots (Listing~\ref{lst:availability}) and building the \texttt{30m}--\texttt{24h} Duration Matrix.
+
+\begin{lstlisting}[language=Java,caption={48-Hour Contiguous Slot Walk in AvailabilityService.java},label={lst:availability}]
+for (Map<String, Object> node : nodes) {
+    String status = (String) node.get("availabilityStatus");
+    if ("OFFLINE".equals(status) || "CLOSED".equals(status)) {
+        continue;
+    }
+    List<Map<String, Object>> segments =
+        (List<Map<String, Object>>) node.get("timelineSegments");
+    if (segments == null) continue;
+
+    // Walk contiguous FREE intervals meeting CPU/RAM/Disk requirements
+    for (int i = 0; i < segments.size(); i++) {
+        Map<String, Object> seg = segments.get(i);
+        if (!"FREE".equals(seg.get("status"))) continue;
+        int segCpu = ((Number) seg.get("availableCpuCores")).intValue();
+        double segRam = ((Number) seg.get("availableRamGb")).doubleValue();
+        long segDisk = ((Number) seg.get("availableDiskGb")).longValue();
+        if (segCpu < cpuCores || segRam + 0.05 < ramGb || segDisk < diskGb) {
+            continue;
+        }
+        // Extend across consecutive FREE segments until booked boundary
+    }
+}
+\end{lstlisting}
+
+\section{Lab-Scoped Faculty Container Management}
+Faculty oversight is strictly scoped to containers running on hardware assigned to laboratories that faculty member supervises, enforced at the JPQL query layer via \texttt{Container\-Repository} (Listing~\ref{lst:facultyrepo}) and checked identically inside \texttt{Container\-Service.\-hasAccess()} prior to executing Stop or Delete commands.
+
+\begin{lstlisting}[language=Java,caption={Lab-Scoped Faculty Container Query in ContainerRepository.java},label={lst:facultyrepo}]
+@Query("SELECT c FROM Container c " +
+       "LEFT JOIN FETCH c.device d " +
+       "LEFT JOIN FETCH d.lab l " +
+       "LEFT JOIN FETCH l.faculty f " +
+       "LEFT JOIN FETCH c.user u " +
+       "LEFT JOIN FETCH u.organization " +
+       "WHERE l.faculty.id = :facultyId " +
+       "ORDER BY c.createdAt DESC")
+List<Container> findByDeviceLabFacultyIdWithDetails(@Param("facultyId") Long facultyId);
+\end{lstlisting}
+
+\section{Port Exposure: Quick Tunnels and TCP-over-WebSocket}
+When exposing HTTP services (\texttt{Nginx}, \texttt{Node.js}, \texttt{Python}), the backend dispatches \texttt{EXPOSE\_PORT} to the Python agent's \texttt{TunnelManager} (\texttt{tunnel\_manager.py}), which resolves Docker's loopback port (\texttt{127.0.0.1:<hostPort>}), launches \texttt{cloudflared}, and captures the live HTTPS URL (Listing~\ref{lst:tunnel}). For non-HTTP raw binary TCP databases (e.g., PostgreSQL \texttt{5432}), students download a zero-dependency Python client (\texttt{cc\_\-tunnel\_\-<port>.py}) multiplexing base64 \texttt{TUNNEL\_OPEN}, \texttt{TUNNEL\_DATA}, and \texttt{TUNNEL\_CLOSE} frames over \texttt{/ws/\-tunnel/\{containerId\}/\{port\}}.
+
+\begin{lstlisting}[language=Python,caption={Cloudflare HTTPS Quick Tunnel Provisioning in tunnel\_manager.py},label={lst:tunnel}]
+target_host, target_port = await asyncio.to_thread(
+    self._resolve_target, container_id, int(container_port), host_port
+)
+cf_bin = await asyncio.to_thread(self._ensure_cloudflared)
+proc = await asyncio.create_subprocess_exec(
+    cf_bin, "tunnel", "--no-autoupdate", "--url",
+    f"http://{target_host}:{target_port}",
+    stdout=asyncio.subprocess.PIPE,
+    stderr=asyncio.subprocess.STDOUT,
+    creationflags=creationflags,
+)
+\end{lstlisting}
+
+\section{Database Enum Synchronization and Schema Safety}
+Rolling deployments onto Neon PostgreSQL preserve existing table \texttt{CHECK} constraints even after introducing new Java enum constants (such as \texttt{FACULTY}). \texttt{Schema\-Constraint\-Initializer} runs on every boot, queries \texttt{pg\_constraint}, and idempotently synchronizes role and container status constraints before requests arrive.
+
+%-------------------------------------------------------------------------------
+% CHAPTER 6: TESTING, VERIFICATION & RESULTS
+%-------------------------------------------------------------------------------
+\chapter{TESTING, VERIFICATION AND RESULTS}
+
+\section{Testing Strategy and Automated Verification}
+CampusCompute was verified across three complementary test layers:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Unit Testing:} 20 JUnit 5 + Mockito backend tests validating adaptive weights, closed/no-faculty lab blocks, ownership transfers keeping schedules, quota caps, and sliding \texttt{5/min} HTTP \texttt{429} login throttling, plus 6 Python \texttt{unittest} tests checking agent secret storage, hardened Docker launch flags, and tunnel setup.
+    \item \textbf{Frontend Bundle Verification:} Full production compilation via Vite (\texttt{npm run build}), confirming zero JSX/module regressions across Student, Faculty, Admin, and Root routes.
+    \item \textbf{Physical Multi-Device Testing:} End-to-end cloud-hybrid runs across Vercel, Render, Neon, and campus Windows hosts.
+\end{enumerate}
+
+\begin{table}[H]
+    \centering
+    \caption{Automated Test Suites and Production Build Verification Summary}
+    \label{tab:testsummary}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{2.3cm}c>{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Component / Suite} & \textbf{Tool} & \textbf{Passed} & \textbf{Verified Coverage Scope} \\
+        \midrule
+        \texttt{AdaptiveScheduler\-StrategyTest} & JUnit 5 + Mockito & 5 / 5 & Scoring, lab lock/closed block, conflict messages \\
+        \texttt{LabAndFaculty\-ManagementTest} & JUnit 5 + Mockito & 7 / 7 & Optional faculty, transfer keeping schedules, RBAC \\
+        \texttt{AuthRateLimiter\-AndAccessTest} & JUnit 5 + Mockito & 3 / 3 & Sliding 5/min HTTP 429 rate limit, portal isolation \\
+        \texttt{QuotaServiceTest} & JUnit 5 + Mockito & 5 / 5 & Concurrent limits, CPU/RAM caps, org isolation \\
+        \texttt{test\_agent\_core.py} & Python unittest & 6 / 6 & Secret persistence, Docker flags, tunnel lifecycle \\
+        Frontend Production Bundle & Vite (\texttt{npm run build}) & Pass & Type/JSX syntax, bundle chunks across portals \\
+        \midrule
+        \textbf{Total Automated Coverage} & \textbf{Maven / Py / Vite} & \textbf{26 / 26} & \textbf{End-to-end backend, agent, and UI build} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{System Performance Metrics}
+\begin{table}[H]
+    \centering
+    \caption{Observed Architecture Operational \& SLA Benchmarks}
+    \label{tab:perf}
+    \footnotesize
+    \begin{tabularx}{\textwidth}{@{}p{5.5cm}p{3.2cm}X@{}}
+        \toprule
+        \textbf{Metric / Threshold} & \textbf{Implemented / Observed} & \textbf{Mechanism} \\
+        \midrule
+        REST Control-Plane Response & $<150\,\text{ms}$ nominal & Spring Boot + HikariCP Neon pooling \\
+        Availability Sweep-Line Solver & $<5\,\text{ms}$ per org & In-memory 48h event sweep (\texttt{AvailabilityService}) \\
+        Interactive Terminal Latency & $<50\,\text{ms}$ LAN & Direct WSS \texttt{/ws/terminal} + 30s keepalives \\
+        Quick Tunnel Startup & 5--15\,s initial spin-up & Cached \texttt{cloudflared} edge handshake \\
+        Agent Heartbeat \& \texttt{docker ps} Sync & Every 30\,s & \texttt{SystemMonitor} + \texttt{DockerManager} reconciliation \\
+        Dead Node Failover Timeout & 90\,s silence threshold & Control-plane heartbeat reaper \\
+        Expired Container TTL Sweep & Every 5\,min (\texttt{300000 ms}) & Spring \texttt{@Scheduled} expiration reaper \\
+        Login Brute-Force Guard & 5 attempts / min / IP & Sliding-window rate limiter returning HTTP 429 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Multi-Device Physical Laboratory Validation}
+Live testing on physical Windows hosts (\texttt{LAPTOP-IQ7I38PQ}, \texttt{DESKTOP-VAQKV4S}, and standalone \texttt{TSK}) confirmed every governance rule under production conditions:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Closed vs. Standalone Isolation:} Placing \texttt{LAPTOP-IQ7I38PQ} in faculty-less \texttt{SOCS LAB 2} blocked both launches and restarts with \texttt{CLOSED (No Faculty)}, while unassigned node \texttt{TSK} remained available 24/7.
+    \item \textbf{Booking Overlap Enforcement:} Booking \texttt{SOCS LAB} for ``Placement OA'' (18:00--19:00 IST) rejected 1-hour launches overlapping 18:00 and stopped-container restarts inside that window, while shorter requests finishing before 18:00 launched normally with matching \texttt{expiresAt}.
+    \item \textbf{Lab-Scoped Faculty Actions:} Lab Faculty viewed and stopped/deleted student containers strictly within \texttt{SOCS LAB}, with zero visibility into \texttt{TSK}.
+\end{itemize}
+
+\section{Key Production Engineering Defects Resolved}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Cloud UTC vs. Campus IST Timezone Drift:} Resolved by saving explicit browser IANA \texttt{timeZone} on every reservation and evaluating recurring weekday intervals with \texttt{ZoneId}.
+    \item \textbf{WSL2 Install Exceeding 10-Min Token TTL:} Resolved via two-step GUI installer deferring token prompt until Docker passes verification.
+    \item \textbf{Windows Session-0 Docker Deadlock:} Resolved via SYSTEM-level Scheduled Task \texttt{CampusComputeStartDocker} permitted on battery power.
+    \item \textbf{Hibernate Lazy Proxies \& Postgres Enum Constraints:} Resolved via eager relationship loading and boot-time \texttt{SchemaConstraintInitializer}.
+\end{enumerate}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 7: LIMITATIONS AND FUTURE ENHANCEMENTS
+%-------------------------------------------------------------------------------
+\chapter{LIMITATIONS AND FUTURE ENHANCEMENTS}
+
+\section{Technical and Operational Limitations}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Ephemeral Container Storage:} Container state resides on local overlay filesystems and tmpfs mounts; expiring or deleting containers clears unsaved workspace files unless pushed externally.
+    \item \textbf{Single-Node Affinity:} Workloads stay pinned to one physical machine without automatic live checkpoint migration if hardware shuts down unexpectedly.
+    \item \textbf{CPU/RAM Quotas Only:} Discrete NVIDIA GPU / CUDA VRAM allocation is not yet exposed to students.
+\end{itemize}
+
+\section{Future Enhancements Roadmap}
+\subsection{Short-Term Enhancements (3--6 Months)}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Classroom Pre-Emption Warnings:} Emit WebSocket toast alerts 10 minutes prior to scheduled class starts so students checkpoint active work cleanly.
+    \item \textbf{Prometheus \& Grafana Telemetry:} Export long-horizon node utilization and thermal histories for institutional capacity planning.
+\end{enumerate}
+\subsection{Medium-Term Enhancements (6--12 Months)}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Networked Persistent Volumes:} Mount institutional NFS or MinIO/S3 object storage at \texttt{/workspace} so files survive container expiration across nodes.
+    \item \textbf{GPU / CUDA Scheduling Tier:} Sample NVIDIA GPU utilization via \texttt{nvidia-smi} inside the agent for deep learning labs.
+\end{enumerate}
+\subsection{Long-Term Vision (1--2 Years)}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Multi-Host Overlay Federation \& Live Checkpointing:} Integrate CRIU container state checkpointing across cluster nodes prior to classroom transitions.
+\end{enumerate}
+
+%-------------------------------------------------------------------------------
+% CHAPTER 8: CONCLUSION
+%-------------------------------------------------------------------------------
+\chapter{CONCLUSION}
+
+\section{Summary of Achievements}
+\begin{itemize}[leftmargin=*]
+    \item Engineered a complete, multi-tenant private cloud uniting Spring Boot 3.2, Neon PostgreSQL, React 18 / MUI v5, Python edge agents, Docker isolation, and Cloudflare/WebSocket tunneling.
+    \item Solved campus classroom safety through optional-faculty closed-lab locks, non-destructive ownership transfers, IANA timezone recurring schedules, full-duration reservation conflict checks, Restart Guards, and 5-minute TTL reapers.
+    \item Built a 48-hour sweep-line Availability Explorer and Two-Step Windows Session-0 Installer validated across \texttt{26} passing automated unit tests, Vite builds, and physical lab hosts.
+\end{itemize}
+
+\section{Conclusion}
+\textbf{CampusCompute} proves that universities do not need recurring public cloud bills or dedicated data-center server racks to deliver modern containerized computing to their students. By harvesting off-hour capacity safely from existing campus workstations behind university firewalls, the platform increases hardware utilization while keeping daytime academic instruction strictly protected---offering a practical, scalable, and cost-effective institutional cloud blueprint saving an estimated \textbf{INR 59.2 lakhs per year} at campus scale.
+
+%===============================================================================
+% APPENDICES
+%===============================================================================
+\appendix
+\titleformat{\chapter}[block]
+  {\normalfont\Large\bfseries\centering}
+  {APPENDIX \thechapter:}
+  {0.6em}
+  {\MakeUppercase}
+
+\chapter{GLOSSARY AND ABBREVIATIONS}
+\begin{longtable}{@{}lp{10.5cm}@{}}
+    \toprule
+    \textbf{Term} & \textbf{Definition in CampusCompute Context} \\
+    \midrule
+    \endhead
+    Agent & Lightweight Python daemon executing as a Windows Service or Linux systemd unit on lab PCs to control Docker and report telemetry. \\
+    Control Plane & Centralized Spring Boot 3.2 backend handling authentication, scheduling, availability calculations, and WebSocket multiplexing. \\
+    Duration Matrix & Availability Engine table showing max allocatable CPU, RAM, and Disk per requested container lifetime (30m--24h). \\
+    Enrollment Token & Single-use cryptographic token valid for 10 minutes generated by Org Admins to register a new lab workstation. \\
+    IANA ZoneId & Standard regional timezone identifier (e.g., \texttt{Asia/Kolkata}) persisted with lab schedules for timezone-accurate blocking. \\
+    Quick Tunnel & Ephemeral public HTTPS reverse-proxy endpoint powered by \texttt{cloudflared} exposing container web ports without firewall changes. \\
+    RBAC & Role-Based Access Control partitioning permissions across \texttt{ROOT}, \texttt{ORG\_ADMIN}, \texttt{FACULTY}, and \texttt{STUDENT}. \\
+    Session 0 & Non-interactive Windows system session where background services run prior to physical desktop login. \\
+    TCP Bridge & Zero-dependency Python 3 client script (\texttt{cc\_tunnel\_<port>.py}) forwarding local TCP ports over \texttt{/ws/tunnel} WebSockets. \\
+    \bottomrule
+\end{longtable}
+
+\chapter{REST AND WEBSOCKET API REFERENCE}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{1.25cm}p{6.4cm}p{6.0cm}@{}}
+    \caption{Summary of Core Implemented Control Plane Endpoints}
+    \label{tab:api} \\
+    \toprule
+    \textbf{Method} & \textbf{Endpoint Path} & \textbf{Role \& Responsibility} \\
+    \midrule
+    \endfirsthead
+    \toprule
+    \textbf{Method} & \textbf{Endpoint Path} & \textbf{Role \& Responsibility} \\
+    \midrule
+    \endhead
+    POST & \texttt{/api/auth/login} & Rate-limited (5/min) user login returning JWT + role \\
+    POST & \texttt{/api/student/containers} & Duration-validated container creation with preset/ports/ENV \\
+    POST & \texttt{/api/student/containers/\{id\}/restart} & Timetable-verified restart of stopped container \\
+    POST & \texttt{/api/student/containers/\{id\}/expose} & Requests agent Cloudflare Quick Tunnel for HTTP port \\
+    GET  & \texttt{/api/student/availability} & Returns 48h sweep-line summary, timelines, and matrix \\
+    GET  & \texttt{/api/student/availability/find} & Finds earliest feasible launch slots for requested specs \\
+    GET  & \texttt{/api/faculty/labs} & Lists assigned labs with open/booked status and device health \\
+    POST & \texttt{/api/faculty/reservations} & Books one-time or weekly recurring class slot with IANA TZ \\
+    GET  & \texttt{/api/faculty/containers} & Lists containers running on devices inside faculty's labs \\
+    POST & \texttt{/api/faculty/containers/\{id\}/stop} & Stops student container running on faculty's hardware \\
+    POST & \texttt{/api/admin/labs} & Creates lab with optional managing faculty assignment \\
+    POST & \texttt{/api/admin/enrollment-tokens} & Issues 10-minute single-use agent onboarding token \\
+    WS   & \texttt{/ws/agent} & Persistent control link for telemetry, commands, and OTA \\
+    WS   & \texttt{/ws/terminal/\{containerId\}} & Bidirectional PTY terminal stream for \texttt{xterm.js} \\
+    WS   & \texttt{/ws/tunnel/\{containerId\}/\{port\}} & Raw TCP-over-WebSocket bridge for DB/TCP clients \\
+    \bottomrule
+\end{longtable}
+}
+
+\chapter{DATABASE SCHEMA AND DEPLOYMENT CONFIGURATION}
+\section{Core Relational Tables (PostgreSQL 15+)}
+\begin{table}[H]
+    \centering
+    \caption{Implemented Relational Entities in Neon PostgreSQL}
+    \label{tab:schema}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{}p{3.5cm}p{2.1cm}X@{}}
+        \toprule
+        \textbf{Table / Entity} & \textbf{Primary Key} & \textbf{Key Columns and Foreign Keys} \\
+        \midrule
+        \texttt{organizations} & Long \texttt{id} & \texttt{name}, \texttt{max\_containers\_per\_student}, \texttt{max\_cpu\_per\_student}, \texttt{max\_ram\_bytes\_per\_student} \\
+        \texttt{users} & Long \texttt{id} & \texttt{username}, \texttt{role} (\texttt{STUDENT}, \texttt{FACULTY}, \texttt{ORG\_ADMIN}, \texttt{ROOT}), \texttt{must\_change\_password}, \texttt{organization\_id} \\
+        \texttt{labs} & Long \texttt{id} & \texttt{name}, \texttt{department}, \texttt{building}, \texttt{room\_number}, \texttt{is\_active}, \texttt{faculty\_id} (nullable FK), \texttt{organization\_id} \\
+        \texttt{devices} & Long \texttt{id} & \texttt{device\_name}, \texttt{status}, \texttt{device\_secret}, \texttt{total\_cpu\_cores}, \texttt{total\_ram\_bytes}, \texttt{cpu\_load\_percent}, \texttt{lab\_id} \\
+        \texttt{containers} & Long \texttt{id} & \texttt{container\_id}, \texttt{image}, \texttt{status}, \texttt{expires\_at}, \texttt{exposed\_ports\_csv}, \texttt{service\_urls\_json}, \texttt{user\_id}, \texttt{device\_id} \\
+        \texttt{reservations} & Long \texttt{id} & \texttt{title}, \texttt{start\_time}, \texttt{end\_time}, \texttt{recurring}, \texttt{day\_of\_week}, \texttt{time\_zone}, \texttt{lab\_id}, \texttt{created\_by\_id} \\
+        \texttt{enrollment\_tokens} & Long \texttt{id} & \texttt{token\_hash}, \texttt{expires\_at}, \texttt{used}, \texttt{organization\_id} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Production Cloud-Hybrid Configuration Profile}
+\begin{lstlisting}[breakatwhitespace=false,caption={Summary of Production Environment \& Deployment Topology},label={lst:deploy}]
+# Control Plane (Render Spring Boot 3.2 / Java 17)
+SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>:5432/campuscompute?sslmode=require
+SCHEDULER_WEIGHTS=cpu:0.30,ram:0.30,load:0.20,reservation-proximity:0.15,reliability:0.05
+CONTAINER_REAPER_FIXED_RATE_MS=300000
+DEVICE_OFFLINE_THRESHOLD_SEC=90
+
+# Frontend SPA (Vercel CDN / React 18 + Vite)
+VITE_API_BASE_URL=https://<render-control-plane>/api
+VITE_WS_BASE_URL=wss://<render-control-plane>
+
+# Edge Agent (Campus PC / Python 3.11+ Windows Service)
+BROKER_WSS_URL=wss://<render-control-plane>/ws/agent
+HEARTBEAT_INTERVAL_SEC=30
+SESSION0_DOCKER_TASK=CampusComputeStartDocker
+\end{lstlisting}
+
+%===============================================================================
+% REFERENCES (As per their appearance in the chapters)
+%===============================================================================
+\titleformat{name=\chapter,numberless}[block]
+  {\normalfont\Large\bfseries\centering}
+  {}
+  {0pt}
+  {}
+\renewcommand{\bibname}{\texorpdfstring{\underline{References}\\[6pt]\normalsize\underline{(As per their appearance in the chapters)}}{References}}
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{REFERENCES}
+
+\bibitem{docker}
+Merkel, D., ``Docker: Lightweight Linux Containers for Consistent Development and Deployment,'' \textit{Linux Journal}, vol. 2014, no. 239, 2014.
+
+\bibitem{cloudflared}
+Cloudflare Inc., \textit{Cloudflare Tunnel (TryCloudflare Quick Tunnels) Architecture Documentation}, 2024.
+
+\bibitem{xterm}
+SourceLair / xterm.js Contributors, \textit{xterm.js Terminal Emulator Front-End Component Architecture}, GitHub, 2024.
+
+\bibitem{springboot}
+Walls, C., \textit{Spring Boot in Action}, Manning Publications, 2016; and VMware Spring Boot 3.2 Reference Documentation, 2024.
+
+\bibitem{react}
+Meta Open Source, \textit{React 18 Documentation \& Material UI (MUI v5) Component Specifications}, 2024.
+
+\bibitem{websocket}
+Fette, I., and Melnikov, A., ``The WebSocket Protocol,'' \textit{IETF RFC 6455}, December 2011.
+
+\bibitem{jwt}
+Jones, M., Bradley, J., and Sakimura, N., ``JSON Web Token (JWT),'' \textit{IETF RFC 7519}, May 2015.
+
+\bibitem{sweep}
+Shamos, M. I., and Hoey, D., ``Geometric Intersection Problems (Sweep-Line Paradigm),'' \textit{IEEE Symposium on Foundations of Computer Science (FOCS)}, 1976.
+
+\bibitem{borg}
+Verma, A., Pedrosa, L., Korupolu, M., Oppenheimer, D., Tune, E., and Wilkes, J., ``Large-Scale Cluster Management at Google with Borg,'' \textit{Proceedings of the Tenth European Conference on Computer Systems (EuroSys)}, 2015.
+
+\end{thebibliography}
+
+\end{document}

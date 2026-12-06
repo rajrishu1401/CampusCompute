@@ -1,0 +1,130 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="Container Lifecycle (Implemented)" id="container-lifecycle">
+    <mxGraphModel dx="1422" dy="850" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Container Lifecycle State Machine (Implemented Governance &amp; TTL)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=21;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="160" y="15" width="880" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- PENDING -->
+        <mxCell id="pending" value="PENDING" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="515" y="85" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="pending-desc" value="Student submits specs + Required Duration (lifetimeMs)&lt;br&gt;Quota, closed-lab &amp; full-duration schedule verified" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="440" y="162" width="320" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- CREATING -->
+        <mxCell id="creating" value="CREATING" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="515" y="250" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="creating-desc" value="Host chosen via 5-factor score; expiresAt set&lt;br&gt;Agent runs Docker pull &amp; starts sandbox" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="455" y="328" width="290" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- RUNNING -->
+        <mxCell id="running" value="RUNNING" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="515" y="425" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="running-desc" value="WS Terminal, Quick Tunnel &amp; TCP Bridge active&lt;br&gt;Verified every 30s via heartbeat docker ps" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="460" y="508" width="280" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- STOPPING -->
+        <mxCell id="stopping" value="STOPPING" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="150" y="425" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="stopping-desc" value="Triggered by Student, Lab Faculty (lab-scoped),&lt;br&gt;Org Admin, or 5-min TTL Expiration Sweeper" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="95" y="508" width="280" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- STOPPED -->
+        <mxCell id="stopped" value="STOPPED" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="150" y="650" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="stopped-desc" value="CPU/RAM released in Device ledger&lt;br&gt;Or reconciled if host container exited" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="115" y="728" width="240" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- RESTARTING -->
+        <mxCell id="restarting" value="RESTARTING" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="860" y="650" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="restarting-desc" value="Passes Restart Lab Guard (active + has faculty + unbooked)&lt;br&gt;Agent starts existing Docker container" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="795" y="728" width="300" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- FAILED -->
+        <mxCell id="failed" value="FAILED" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="860" y="250" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="failed-desc" value="Docker pull/start error or agent disconnect&lt;br&gt;Resources released &amp; diagnostic error stored" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="815" y="328" width="260" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- DELETED -->
+        <mxCell id="deleted" value="DELETED" style="ellipse;whiteSpace=wrap;html=1;fillColor=#1f2328;strokeColor=#000000;fontColor=#ffffff;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="515" y="650" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="deleted-desc" value="Removed by Student, Faculty, or Admin&lt;br&gt;Tunnels closed, Docker rm -f executed" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="470" y="728" width="260" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- Transitions -->
+        <mxCell id="t1" value="CREATE_CONTAINER dispatched" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1" source="pending" target="creating">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2" value="CONTAINER_STATUS=RUNNING" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;fontSize=10;fontStyle=1" edge="1" parent="1" source="creating" target="running">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Docker / image / timeout error" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#c62828;fontSize=10;fontStyle=1" edge="1" parent="1" source="creating" target="failed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="Stop / Faculty Stop / TTL Expired" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#ef6c00;fontSize=10;fontStyle=1" edge="1" parent="1" source="running" target="stopping">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Agent ack / docker ps sync" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1" source="stopping" target="stopped">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t6" value="Restart (Only if Lab Open &amp; Unbooked)" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#6a1b9a;fontSize=10;fontStyle=1;exitX=0.5;exitY=1;entryX=0.5;entryY=1" edge="1" parent="1" source="stopped" target="restarting">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="235" y="790" />
+              <mxPoint x="945" y="790" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t7" value="Agent confirms RUNNING" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;fontSize=10;fontStyle=1" edge="1" parent="1" source="restarting" target="running">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="945" y="465" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t8" value="Student / Faculty / Admin Delete" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#000000;fontSize=10;fontStyle=1" edge="1" parent="1" source="running" target="deleted">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t9" value="Delete" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#000000;fontSize=10;fontStyle=1" edge="1" parent="1" source="stopped" target="deleted">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t10" value="Cleanup Failed" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#666666;fontSize=10;fontStyle=1;dashed=1" edge="1" parent="1" source="failed" target="deleted">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="760" y="540" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Policy Note -->
+        <mxCell id="note" value="Implemented Guards:&lt;br&gt;1. 5-min @Scheduled reaper stops expired containers&lt;br&gt;2. Restart rejects closed/booked labs&lt;br&gt;3. 30s heartbeat auto-syncs crashed containers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9e6;strokeColor=#CC9900;fontSize=10;align=left;verticalAlign=top;spacingLeft=6;spacingTop=6" vertex="1" parent="1">
+          <mxGeometry x="60" y="85" width="320" height="80" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

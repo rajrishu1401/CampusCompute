@@ -1,0 +1,83 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="Use Case Diagram (Implemented)" id="use-case">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1220" pageHeight="920" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Level 2 UML Use Case Diagram (Implemented Roles &amp; Capabilities)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="210" y="15" width="800" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- System Boundary -->
+        <mxCell id="system" value="CampusCompute Platform" style="shape=rect;html=1;verticalAlign=top;fontStyle=1;whiteSpace=wrap;align=center;fontSize=15;fillColor=#f8f9fa;strokeColor=#1B365D;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="230" y="70" width="760" height="810" as="geometry" /></mxCell>
+
+        <!-- Actors -->
+        <mxCell id="student" value="Student" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1" vertex="1" parent="1"><mxGeometry x="80" y="160" width="50" height="100" as="geometry" /></mxCell>
+        <mxCell id="faculty" value="Lab Faculty" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1" vertex="1" parent="1"><mxGeometry x="80" y="420" width="50" height="100" as="geometry" /></mxCell>
+        <mxCell id="admin" value="Org Admin" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1" vertex="1" parent="1"><mxGeometry x="80" y="680" width="50" height="100" as="geometry" /></mxCell>
+        <mxCell id="agent" value="Compute Agent&lt;br&gt;(Lab Node)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1080" y="410" width="50" height="100" as="geometry" /></mxCell>
+
+        <!-- Shared Auth -->
+        <mxCell id="uc-auth" value="Rate-Limited Login &amp;&lt;br&gt;1st-Login Password Change" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="110" width="180" height="54" as="geometry" /></mxCell>
+
+        <!-- Student Use Cases -->
+        <mxCell id="uc-s1" value="Inspect 48h Resource &amp;&lt;br&gt;Time Availability Explorer" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="110" width="190" height="54" as="geometry" /></mxCell>
+        <mxCell id="uc-s2" value="Launch Container with&lt;br&gt;Presets &amp; Duration (lifetimeMs)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="185" width="180" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-s3" value="Access Web Terminal&lt;br&gt;(xterm.js WSS)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="185" width="190" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-s4" value="Expose HTTPS Quick Tunnel&lt;br&gt;/ Download TCP Bridge" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="260" width="180" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-s5" value="Stop / Restart (Checked) /&lt;br&gt;Delete Own Containers" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="260" width="190" height="56" as="geometry" /></mxCell>
+
+        <!-- Faculty Use Cases -->
+        <mxCell id="uc-f1" value="View Assigned Labs &amp;&lt;br&gt;Live Pooling Status" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="365" width="180" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-f2" value="Create/Delete One-Time &amp;&lt;br&gt;Recurring Bookings (IANA TZ)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="365" width="190" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-f3" value="Manage Containers on&lt;br&gt;Assigned Lab Devices (Stop/Del)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="385" y="445" width="210" height="56" as="geometry" /></mxCell>
+
+        <!-- Admin Use Cases -->
+        <mxCell id="uc-a1" value="Create Labs (Optional Faculty)&lt;br&gt;&amp; Transfer Ownership" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="545" width="185" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-a2" value="Assign / Remove Lab Devices&lt;br&gt;&amp; Monitor Cluster CSV" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="545" width="190" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-a3" value="Onboard Faculty &amp; Students&lt;br&gt;(Single + Bulk CSV Upload)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="275" y="630" width="185" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-a4" value="Issue 10-Min Node Token &amp;&lt;br&gt;Distribute 2-Step Installer" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="500" y="630" width="190" height="56" as="geometry" /></mxCell>
+        <mxCell id="uc-a5" value="Monitor &amp; Stop/Delete&lt;br&gt;All Org Containers" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="385" y="715" width="210" height="56" as="geometry" /></mxCell>
+
+        <!-- Agent System Use Cases -->
+        <mxCell id="uc-g1" value="30s Heartbeat Telemetry &amp;&lt;br&gt;docker ps Reconciliation" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="750" y="210" width="205" height="58" as="geometry" /></mxCell>
+        <mxCell id="uc-g2" value="Execute Sandboxed Docker&lt;br&gt;Lifecycle Commands" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="750" y="340" width="205" height="58" as="geometry" /></mxCell>
+        <mxCell id="uc-g3" value="Host Cloudflare Quick Tunnels&lt;br&gt;&amp; Multiplex Raw TCP" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="750" y="470" width="205" height="58" as="geometry" /></mxCell>
+        <mxCell id="uc-g4" value="2-Step Secret Registration,&lt;br&gt;Session-0 Boot &amp; OTA Update" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="750" y="600" width="205" height="58" as="geometry" /></mxCell>
+
+        <!-- Associations -->
+        <mxCell id="as0" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="as1" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-s1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="as2" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-s2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="as3" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-s3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="as4" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-s4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="as5" style="endArrow=none;html=1" edge="1" parent="1" source="student" target="uc-s5"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="af0" style="endArrow=none;html=1" edge="1" parent="1" source="faculty" target="uc-auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="af1" style="endArrow=none;html=1" edge="1" parent="1" source="faculty" target="uc-f1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="af2" style="endArrow=none;html=1" edge="1" parent="1" source="faculty" target="uc-f2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="af3" style="endArrow=none;html=1" edge="1" parent="1" source="faculty" target="uc-f3"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="aa0" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="aa1" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-a1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="aa2" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-a2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="aa3" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-a3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="aa4" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-a4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="aa5" style="endArrow=none;html=1" edge="1" parent="1" source="admin" target="uc-a5"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="ag1" style="endArrow=none;html=1" edge="1" parent="1" source="agent" target="uc-g1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ag2" style="endArrow=none;html=1" edge="1" parent="1" source="agent" target="uc-g2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ag3" style="endArrow=none;html=1" edge="1" parent="1" source="agent" target="uc-g3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ag4" style="endArrow=none;html=1" edge="1" parent="1" source="agent" target="uc-g4"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Includes -->
+        <mxCell id="inc1" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;fontSize=9" edge="1" parent="1" source="uc-s2" target="uc-g2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="inc2" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;fontSize=9" edge="1" parent="1" source="uc-s4" target="uc-g3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="inc3" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;fontSize=9" edge="1" parent="1" source="uc-f3" target="uc-g2"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

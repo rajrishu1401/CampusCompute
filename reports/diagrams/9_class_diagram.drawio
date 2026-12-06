@@ -1,0 +1,52 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="Class Diagram (Implemented)" id="class-diagram">
+    <mxGraphModel dx="1422" dy="960" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="960" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="CampusCompute Implemented Domain Entities &amp; Services Class Diagram" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="220" y="15" width="840" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Organization -->
+        <mxCell id="org" value="Organization&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- name: String&lt;br&gt;- maxContainersPerStudent: Integer&lt;br&gt;- maxCpuPerStudent: Integer&lt;br&gt;- maxRamBytesPerStudent: Long&lt;hr&gt;+ getUsers(): List&amp;lt;User&amp;gt;&lt;br&gt;+ getLabs(): List&amp;lt;Lab&amp;gt;&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="45" y="75" width="265" height="175" as="geometry" /></mxCell>
+
+        <!-- User -->
+        <mxCell id="user" value="User&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- username, email: String&lt;br&gt;- passwordHash: String (BCrypt)&lt;br&gt;- role: ROOT|ORG_ADMIN|FACULTY|STUDENT&lt;br&gt;- mustChangePassword: Boolean&lt;br&gt;- organization: Organization&lt;hr&gt;+ getContainers(): List&amp;lt;Container&amp;gt;&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="380" y="75" width="285" height="185" as="geometry" /></mxCell>
+
+        <!-- Lab -->
+        <mxCell id="lab" value="Lab&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- name, building, roomNumber: String&lt;br&gt;- department: String&lt;br&gt;- isActive: Boolean&lt;br&gt;- faculty: User (Nullable FK)&lt;br&gt;- organization: Organization&lt;hr&gt;+ isOpenForPooling(): Boolean&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="735" y="75" width="265" height="185" as="geometry" /></mxCell>
+
+        <!-- EnrollmentToken -->
+        <mxCell id="token" value="EnrollmentToken&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- tokenHash: String&lt;br&gt;- organization: Organization&lt;br&gt;- expiresAt: Instant (10 min)&lt;br&gt;- used: Boolean&lt;hr&gt;+ isExpiredOrUsed(): Boolean&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="1035" y="75" width="215" height="165" as="geometry" /></mxCell>
+
+        <!-- Device -->
+        <mxCell id="device" value="Device&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- deviceName: String&lt;br&gt;- deviceSecret: String&lt;br&gt;- status: ONLINE | OFFLINE&lt;br&gt;- lab: Lab (Nullable FK)&lt;br&gt;- totalCpuCores, usedCpuCores: Integer&lt;br&gt;- totalRamBytes, usedRamBytes: Long&lt;br&gt;- totalDiskBytes, usedDiskBytes: Long&lt;br&gt;- cpuLoadPercent: Double&lt;br&gt;- agentVersion, dockerVersion: String&lt;hr&gt;+ getAvailableCpu/Ram/Disk()&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="45" y="310" width="285" height="245" as="geometry" /></mxCell>
+
+        <!-- Container -->
+        <mxCell id="container" value="Container&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- dockerContainerId, image: String&lt;br&gt;- status: PENDING..DELETED (8 states)&lt;br&gt;- allocatedCpu, allocatedRam/Disk&lt;br&gt;- exposedPortsCsv: String&lt;br&gt;- portMappingsJson, serviceUrlsJson&lt;br&gt;- createdAt, startedAt, expiresAt: Instant&lt;br&gt;- user: User | device: Device&lt;hr&gt;+ isExpired(): Boolean&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="380" y="310" width="285" height="235" as="geometry" /></mxCell>
+
+        <!-- Reservation -->
+        <mxCell id="res" value="Reservation&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;- id: UUID&lt;br&gt;- title / purpose: String&lt;br&gt;- lab: Lab | createdBy: User&lt;br&gt;- startTime, endTime: Instant&lt;br&gt;- recurring: Boolean&lt;br&gt;- dayOfWeek: DayOfWeek&lt;br&gt;- timeZone: String (IANA ZoneId)&lt;hr&gt;+ overlapsWindow(start, end)&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#fff9e6;strokeColor=#CC9900;fontStyle=1;fontSize=12;spacingTop=4" vertex="1" parent="1"><mxGeometry x="735" y="310" width="265" height="205" as="geometry" /></mxCell>
+
+        <!-- Core Orchestration Services -->
+        <mxCell id="sched" value="SchedulerService &amp; AdaptiveSchedulerStrategy&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;+ selectDeviceForContainer(orgId, cpu, ram, disk, lifetimeMs): Device&lt;br&gt;+ calculateDeviceScore(device, request): double&lt;br&gt;+ validateHostRestartEligibility(device): void&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#e8f5e9;strokeColor=#2e7d32;fontStyle=1;fontSize=11;spacingTop=4" vertex="1" parent="1"><mxGeometry x="45" y="610" width="560" height="120" as="geometry" /></mxCell>
+
+        <mxCell id="avail" value="AvailabilityService (48h Sweep-Line)&lt;hr&gt;&lt;div align='left' style='font-size:10px;font-weight:normal;padding:4px'&gt;+ getAvailabilitySummary(orgId, user): AvailabilitySummaryDTO&lt;br&gt;+ findFeasibleSlots(orgId, cpu, ram, disk, durationMin): List&amp;lt;SlotDTO&amp;gt;&lt;br&gt;+ computeDurationMatrix(nodes): List&amp;lt;DurationTierDTO&amp;gt;&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#e1f5fe;strokeColor=#01579b;fontStyle=1;fontSize=11;spacingTop=4" vertex="1" parent="1"><mxGeometry x="640" y="610" width="560" height="120" as="geometry" /></mxCell>
+
+        <!-- Relationships -->
+        <mxCell id="r1" value="1 : *" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="user" target="org"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r2" value="1 : *" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="lab" target="org"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r3" value="manages (0..1)" style="endArrow=open;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="lab" target="user"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r4" value="has *" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="device" target="lab"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r5" value="1 : *" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="container" target="user"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r6" value="runs on" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="container" target="device"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r7" value="1 : *" style="endArrow=diamondThin;endFill=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="res" target="lab"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r8" value="1 : *" style="endArrow=open;dashed=1;html=1;fontStyle=1;fontSize=10" edge="1" parent="1" source="token" target="org"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

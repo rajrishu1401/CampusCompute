@@ -1,0 +1,100 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="Scheduling Algorithm (Implemented)" id="scheduling-algorithm">
+    <mxGraphModel dx="1422" dy="960" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="1040" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Adaptive Duration-Aware Scheduling &amp; Lab Governance Algorithm" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=21;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="150" y="15" width="900" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Start -->
+        <mxCell id="start" value="START&lt;br&gt;Create / Restart Request (CPU, RAM, Disk, lifetimeMs)" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.start_1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="450" y="70" width="300" height="58" as="geometry" />
+        </mxCell>
+
+        <!-- Online Filter -->
+        <mxCell id="online-filter" value="1. Org Filter: Devices ONLINE with active /ws/agent session" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="440" y="152" width="320" height="46" as="geometry" />
+        </mxCell>
+
+        <!-- Lab Governance Gate -->
+        <mxCell id="lab-gate" value="2. Lab Governance Gate:&lt;br&gt;Device in Lab?" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.decision;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="490" y="220" width="220" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="standalone-ok" value="Standalone Device (lab == null)&lt;br&gt;Eligible 24x7 without lab locks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;fontSize=10;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="80" y="230" width="250" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="faculty-check" value="3. Lab Active AND&lt;br&gt;faculty != null?" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.decision;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="490" y="320" width="220" height="72" as="geometry" />
+        </mxCell>
+
+        <mxCell id="closed-reject" value="Exclude Node:&lt;br&gt;CLOSED (No Faculty / Inactive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffebee;strokeColor=#c62828;fontSize=10;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="820" y="330" width="250" height="52" as="geometry" />
+        </mxCell>
+
+        <!-- Duration Timetable Check -->
+        <mxCell id="schedule-check" value="4. Check Lab Timetable Overlap across [now, now + lifetimeMs]&lt;br&gt;(One-time UTC &amp; Weekly Recurring in Reservation IANA ZoneId)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="410" y="420" width="380" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Resource Filter -->
+        <mxCell id="res-filter" value="5. Hardware Resource Filter:&lt;br&gt;Free CPU &gt;= reqCpu, Free RAM &gt;= reqRam, Free Disk &gt;= reqDisk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="410" y="500" width="380" height="48" as="geometry" />
+        </mxCell>
+
+        <!-- Decision Candidates -->
+        <mxCell id="any-cand" value="Eligible Candidates&lt;br&gt;&gt; 0?" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.decision;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="500" y="572" width="200" height="72" as="geometry" />
+        </mxCell>
+
+        <mxCell id="no-dev" value="Throw NoDeviceAvailableException&lt;br&gt;Pinpoints Root Cause:&lt;br&gt;- All nodes offline / disconnected&lt;br&gt;- Labs closed (no faculty) / inactive&lt;br&gt;- Booked / lifetime overlaps class&lt;br&gt;- Requested specs exceed max node capacity" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;fontStyle=1;align=left;spacingLeft=8" vertex="1" parent="1">
+          <mxGeometry x="815" y="545" width="320" height="118" as="geometry" />
+        </mxCell>
+
+        <!-- Score box on left -->
+        <mxCell id="factors-box" value="Adaptive Scoring Formula (AdaptiveSchedulerStrategy)&lt;br&gt;&lt;font style=&quot;font-size: 10px; font-weight: normal&quot;&gt;&lt;b&gt;Score(d) = 0.30*CPU + 0.30*RAM + 0.20*Load + 0.15*ResProx + 0.05*Rel&lt;/b&gt;&lt;br&gt;1. CPU Avail (30%): FreeCores / TotalCores&lt;br&gt;2. RAM Avail (30%): FreeRAM / TotalRAM&lt;br&gt;3. Load Balance (20%): 1 / (1 + ActiveContainers)&lt;br&gt;4. Reservation Proximity (15%): Distance to next class booking&lt;br&gt;5. Reliability (5%): Node historical uptime score&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9e6;strokeColor=#CC9900;fontSize=11;fontStyle=1;align=left;spacingLeft=10" vertex="1" parent="1">
+          <mxGeometry x="45" y="660" width="380" height="145" as="geometry" />
+        </mxCell>
+
+        <!-- Score & Select -->
+        <mxCell id="calc-score" value="6. Score Eligible Candidates &amp; Pick Max Score Device" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="460" y="690" width="280" height="52" as="geometry" />
+        </mxCell>
+
+        <mxCell id="allocate" value="7. Reserve CPU/RAM/Disk &amp; Set expiresAt = now + lifetimeMs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="460" y="772" width="280" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="end" value="END: Dispatch CREATE / RESTART to Agent" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.start_1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="480" y="852" width="240" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Arrows -->
+        <mxCell id="a1" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="start" target="online-filter"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a2" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="online-filter" target="lab-gate"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3" value="NO" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;fontStyle=1" edge="1" parent="1" source="lab-gate" target="standalone-ok"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a4" value="YES" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="lab-gate" target="faculty-check"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a5" value="NO" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#c62828;fontStyle=1" edge="1" parent="1" source="faculty-check" target="closed-reject"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a6" value="YES" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="faculty-check" target="schedule-check"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a7" value="No Overlap" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="schedule-check" target="res-filter"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a8" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;" edge="1" parent="1" source="standalone-ok" target="res-filter">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="205" y="524" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a9" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="res-filter" target="any-cand"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a10" value="NO" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#c62828;fontStyle=1" edge="1" parent="1" source="any-cand" target="no-dev"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a11" value="YES" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;fontStyle=1" edge="1" parent="1" source="any-cand" target="calc-score"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a12" style="endArrow=classic;html=1;strokeWidth=2;dashed=1;strokeColor=#CC9900" edge="1" parent="1" source="factors-box" target="calc-score"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a13" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="calc-score" target="allocate"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a14" style="endArrow=classic;html=1;strokeWidth=2;" edge="1" parent="1" source="allocate" target="end"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

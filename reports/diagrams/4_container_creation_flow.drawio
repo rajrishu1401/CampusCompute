@@ -1,0 +1,53 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T00:00:00.000Z" agent="draw.io" version="24.0.0">
+  <diagram name="Container Creation Flow (Implemented)" id="container-creation-flow">
+    <mxGraphModel dx="1422" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1220" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Implemented Container Provisioning &amp; Port Exposure Sequence" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1B365D" vertex="1" parent="1">
+          <mxGeometry x="210" y="15" width="800" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Lifelines -->
+        <mxCell id="stu" value="Student&lt;br&gt;(Browser)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="45" y="70" width="110" height="48" as="geometry" /></mxCell>
+        <mxCell id="fe" value="React SPA&lt;br&gt;(Vercel)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="215" y="70" width="110" height="48" as="geometry" /></mxCell>
+        <mxCell id="be" value="Spring Boot&lt;br&gt;ContainerSvc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="405" y="70" width="120" height="48" as="geometry" /></mxCell>
+        <mxCell id="sch" value="SchedulerSvc &amp;&lt;br&gt;ReservationSvc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="605" y="70" width="130" height="48" as="geometry" /></mxCell>
+        <mxCell id="ag" value="Python Agent&lt;br&gt;&amp; TunnelMgr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="820" y="70" width="125" height="48" as="geometry" /></mxCell>
+        <mxCell id="dk" value="Docker &amp;&lt;br&gt;Cloudflared" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0066CC;strokeColor=#001DBC;fontColor=#ffffff;fontStyle=1;fontSize=11" vertex="1" parent="1"><mxGeometry x="1030" y="70" width="125" height="48" as="geometry" /></mxCell>
+
+        <mxCell id="l1" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#6c8ebf;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="100" y="118" as="sourcePoint" /><mxPoint x="100" y="830" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="l2" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#6c8ebf;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="270" y="118" as="sourcePoint" /><mxPoint x="270" y="830" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="l3" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#82b366;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="118" as="sourcePoint" /><mxPoint x="465" y="830" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="l4" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#d6b656;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="670" y="118" as="sourcePoint" /><mxPoint x="670" y="830" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="l5" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#d79b00;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="882" y="118" as="sourcePoint" /><mxPoint x="882" y="830" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="l6" value="" style="endArrow=none;dashed=1;html=1;strokeWidth=2;strokeColor=#001DBC;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1092" y="118" as="sourcePoint" /><mxPoint x="1092" y="830" as="targetPoint" /></mxGeometry></mxCell>
+
+        <!-- Sequence arrows -->
+        <mxCell id="s1" value="1. Select Preset, CPU/RAM, Ports, Duration (lifetimeMs)" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="100" y="155" as="sourcePoint" /><mxPoint x="270" y="155" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s2" value="2. POST /api/student/containers (JWT)" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="270" y="195" as="sourcePoint" /><mxPoint x="465" y="195" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s3" value="3. Validate User Quota &amp; Create PENDING Row" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="385" y="215" width="160" height="36" as="geometry" /></mxCell>
+        <mxCell id="s4" value="4. selectDevice(specs, lifetimeMs)" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="275" as="sourcePoint" /><mxPoint x="670" y="275" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s5" value="5. Check Closed/No-Faculty Labs &amp; Timetable Overlap + 5-Factor Score" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9e6;strokeColor=#CC9900;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="570" y="295" width="205" height="44" as="geometry" /></mxCell>
+        <mxCell id="s6" value="6. Return Best Device (or Diagnostic Exception)" style="endArrow=classic;dashed=1;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="670" y="362" as="sourcePoint" /><mxPoint x="465" y="362" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s7" value="7. Allocate Node Capacity, Set expiresAt, Status=CREATING" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;fontStyle=1" vertex="1" parent="1"><mxGeometry x="375" y="382" width="180" height="36" as="geometry" /></mxCell>
+        <mxCell id="s8" value="8. WSS CREATE_CONTAINER (image, cpu, ram, disk, portsCsv, env, cmd)" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#CC0000;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="445" as="sourcePoint" /><mxPoint x="882" y="445" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s9" value="9. Pull Image &amp; docker run (--cap-drop=ALL, tmpfs /tmp, publish_all)" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="882" y="485" as="sourcePoint" /><mxPoint x="1092" y="485" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s10" value="10. Return dockerContainerId + Dynamic Host Port Map" style="endArrow=classic;dashed=1;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1092" y="525" as="sourcePoint" /><mxPoint x="882" y="525" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s11" value="11. WSS CONTAINER_STATUS (RUNNING, portMappingsJson)" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#2e7d32;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="882" y="565" as="sourcePoint" /><mxPoint x="465" y="565" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s12" value="12. Persist RUNNING &amp; Return Response to UI" style="endArrow=classic;dashed=1;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="605" as="sourcePoint" /><mxPoint x="100" y="605" as="targetPoint" /></mxGeometry></mxCell>
+
+        <!-- Optional Port Exposure Phase -->
+        <mxCell id="opt-box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#e65100;dashed=1;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="60" y="635" width="1080" height="175" as="geometry" /></mxCell>
+        <mxCell id="opt-lbl" value="Optional Post-Launch Flow: Public Access (HTTPS Quick Tunnel / TCP-over-WS Bridge)" style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=10;fontStyle=1;fontColor=#e65100" vertex="1" parent="1"><mxGeometry x="75" y="640" width="520" height="20" as="geometry" /></mxCell>
+        <mxCell id="s13" value="13. Click Public Access -> POST /expose" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="100" y="678" as="sourcePoint" /><mxPoint x="465" y="678" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s14" value="14. WSS EXPOSE_PORT (hostPort)" style="endArrow=classic;html=1;strokeWidth=2;strokeColor=#e65100;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="712" as="sourcePoint" /><mxPoint x="882" y="712" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s15" value="15. Spawn cloudflared tunnel" style="endArrow=classic;html=1;strokeWidth=2;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="882" y="746" as="sourcePoint" /><mxPoint x="1092" y="746" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="s16" value="16. WSS PORT_EXPOSED (*.trycloudflare.com URL persisted) OR Download cc_tunnel_port.py" style="endArrow=classic;dashed=1;html=1;strokeWidth=2;strokeColor=#e65100;fontSize=10;fontStyle=1" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="882" y="782" as="sourcePoint" /><mxPoint x="100" y="782" as="targetPoint" /></mxGeometry></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
