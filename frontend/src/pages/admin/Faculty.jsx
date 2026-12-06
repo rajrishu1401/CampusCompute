@@ -57,6 +57,7 @@ function Faculty() {
   const [assignDialog, setAssignDialog] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState(null);
   const [selectedLabId, setSelectedLabId] = useState('');
+  const [confirmTransferLab, setConfirmTransferLab] = useState(null);
 
   useEffect(() => {
     fetchAll();
@@ -143,17 +144,24 @@ function Faculty() {
   const handleOpenAssignLab = (fac) => {
     setSelectedFaculty(fac);
     setSelectedLabId('');
+    setConfirmTransferLab(null);
     setAssignDialog(true);
   };
 
-  const handleAssignLab = async () => {
-    if (!selectedFaculty || !selectedLabId) return;
+  const executeAssignLab = async (chosenLab) => {
+    if (!selectedFaculty || !chosenLab) return;
     setError('');
     setSuccess('');
     try {
-      const res = await organizationService.assignFacultyToLab(selectedLabId, selectedFaculty.id);
+      const res = await organizationService.assignFacultyToLab(chosenLab.id, selectedFaculty.id);
       if (res.success) {
-        setSuccess(`Assigned lab to ${selectedFaculty.fullName || selectedFaculty.username}.`);
+        const prevName = chosenLab.faculty ? (chosenLab.faculty.fullName || chosenLab.faculty.username) : null;
+        setSuccess(
+          prevName
+            ? `Transferred "${chosenLab.name}" from ${prevName} to ${selectedFaculty.fullName || selectedFaculty.username}. Existing schedules were preserved.`
+            : `Assigned "${chosenLab.name}" to ${selectedFaculty.fullName || selectedFaculty.username}.`
+        );
+        setConfirmTransferLab(null);
         setAssignDialog(false);
         fetchAll();
       } else {
@@ -162,6 +170,19 @@ function Faculty() {
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to assign lab');
     }
+  };
+
+  const handleAssignLab = async () => {
+    if (!selectedFaculty || !selectedLabId) return;
+    const chosenLab = labs.find((l) => String(l.id) === String(selectedLabId));
+    if (!chosenLab) return;
+
+    if (chosenLab.faculty && chosenLab.faculty.id !== selectedFaculty.id) {
+      setConfirmTransferLab(chosenLab);
+      return;
+    }
+
+    await executeAssignLab(chosenLab);
   };
 
   const handleUnassignLab = async (labId, labName, facName) => {
@@ -405,25 +426,28 @@ function Faculty() {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Select an unassigned lab to place under this faculty member's schedule management.
+            Choose an unassigned lab to assign directly, or choose a lab managed by another faculty to transfer it. Existing lab schedules remain preserved.
           </Typography>
-          {labs.filter((l) => !l.faculty).length === 0 ? (
+          {labs.filter((l) => !l.faculty || l.faculty.id !== selectedFaculty?.id).length === 0 ? (
             <Alert severity="info">
-              No unassigned labs available. Unassign a lab first or use Transfer on the Labs page.
+              All existing labs are already assigned to this faculty member.
             </Alert>
           ) : (
             <TextField
               select
               fullWidth
-              label="Select Unassigned Lab"
+              label="Select Lab"
               value={selectedLabId}
               onChange={(e) => setSelectedLabId(e.target.value)}
             >
               {labs
-                .filter((l) => !l.faculty)
+                .filter((l) => !l.faculty || l.faculty.id !== selectedFaculty?.id)
                 .map((l) => (
                   <MenuItem key={l.id} value={l.id}>
-                    {l.name} {l.building ? `(${l.building})` : ''}
+                    {l.name}{' '}
+                    {l.faculty
+                      ? `(Currently: ${l.faculty.fullName || l.faculty.username} — will transfer)`
+                      : '(Unassigned)'}
                   </MenuItem>
                 ))}
             </TextField>
@@ -434,9 +458,48 @@ function Faculty() {
           <Button
             variant="contained"
             onClick={handleAssignLab}
-            disabled={!selectedLabId || labs.filter((l) => !l.faculty).length === 0}
+            disabled={
+              !selectedLabId ||
+              labs.filter((l) => !l.faculty || l.faculty.id !== selectedFaculty?.id).length === 0
+            }
           >
             Assign Lab
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirm Transfer Dialog */}
+      <Dialog
+        open={Boolean(confirmTransferLab)}
+        onClose={() => setConfirmTransferLab(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Confirm Lab Transfer</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            <strong>{confirmTransferLab?.name}</strong> is currently assigned to{' '}
+            <strong>
+              {confirmTransferLab?.faculty?.fullName || confirmTransferLab?.faculty?.username}
+            </strong>
+            .
+          </Alert>
+          <Typography variant="body2">
+            Transfer this lab to{' '}
+            <strong>{selectedFaculty?.fullName || selectedFaculty?.username}</strong>?
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            Existing timetable schedules for this lab will be preserved and automatically transferred.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmTransferLab(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={() => executeAssignLab(confirmTransferLab)}
+          >
+            Confirm Transfer
           </Button>
         </DialogActions>
       </Dialog>

@@ -107,5 +107,7 @@ class LabAndFacultyManagementTest {
 
         Lab unassigned = labService.assignFacultyToLab(9L, null, 1L);
         assertNull(unassigned.getFaculty());
+        verify(reservationRepository, never()).delete(any());
+        verify(reservationRepository, never()).deleteAll(any());
     }
 }

@@ -58,7 +58,8 @@ function Labs() {
 
   // Assign / transfer faculty dialog
   const [facultyDialog, setFacultyDialog] = useState(false);
-  const [facultyForm, setFacultyForm] = useState({ labId: '', labName: '', facultyId: '' });
+  const [facultyForm, setFacultyForm] = useState({ labId: '', labName: '', currentFaculty: null, facultyId: '' });
+  const [confirmTransferOpen, setConfirmTransferOpen] = useState(false);
 
   useEffect(() => {
     fetchAll();
@@ -180,21 +181,24 @@ function Labs() {
     setFacultyForm({
       labId: lab.id,
       labName: lab.name,
+      currentFaculty: lab.faculty || null,
       facultyId: lab.faculty?.id || '',
     });
+    setConfirmTransferOpen(false);
     setFacultyDialog(true);
   };
 
-  const handleTransferFaculty = async () => {
+  const executeTransferFaculty = async () => {
     if (!facultyForm.labId || !facultyForm.facultyId) return;
     setError('');
     setSuccess('');
     try {
       const res = await organizationService.assignFacultyToLab(facultyForm.labId, facultyForm.facultyId);
       if (res.success) {
-        setSuccess(`Updated faculty manager for "${facultyForm.labName}".`);
+        setSuccess(`Updated faculty manager for "${facultyForm.labName}". Existing schedules were preserved.`);
+        setConfirmTransferOpen(false);
         setFacultyDialog(false);
-        setFacultyForm({ labId: '', labName: '', facultyId: '' });
+        setFacultyForm({ labId: '', labName: '', currentFaculty: null, facultyId: '' });
         fetchAll();
       } else {
         setError(res.message || 'Failed to transfer lab faculty');
@@ -202,6 +206,18 @@ function Labs() {
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to transfer lab faculty');
     }
+  };
+
+  const handleTransferFaculty = async () => {
+    if (!facultyForm.labId || !facultyForm.facultyId) return;
+    if (
+      facultyForm.currentFaculty &&
+      String(facultyForm.currentFaculty.id) !== String(facultyForm.facultyId)
+    ) {
+      setConfirmTransferOpen(true);
+      return;
+    }
+    await executeTransferFaculty();
   };
 
   const handleRemoveFaculty = async (lab) => {
@@ -543,6 +559,41 @@ function Labs() {
             disabled={!facultyForm.labId || !facultyForm.facultyId}
           >
             Save Assignment
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirm Transfer Dialog */}
+      <Dialog
+        open={confirmTransferOpen}
+        onClose={() => setConfirmTransferOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Confirm Lab Transfer</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            <strong>{facultyForm.labName}</strong> is currently assigned to{' '}
+            <strong>
+              {facultyForm.currentFaculty?.fullName || facultyForm.currentFaculty?.username}
+            </strong>
+            .
+          </Alert>
+          <Typography variant="body2">
+            Transfer this lab to{' '}
+            <strong>
+              {(() => {
+                const f = facultyList.find((item) => String(item.id) === String(facultyForm.facultyId));
+                return f ? f.fullName || f.username : 'selected faculty';
+              })()}
+            </strong>
+            ? Existing lab schedules will remain preserved.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmTransferOpen(false)}>Cancel</Button>
+          <Button variant="contained" color="warning" onClick={executeTransferFaculty}>
+            Confirm Transfer
           </Button>
         </DialogActions>
       </Dialog>
