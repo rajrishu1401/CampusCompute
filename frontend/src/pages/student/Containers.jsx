@@ -23,6 +23,7 @@ import {
   IconButton,
   Divider,
   Link as MuiLink,
+  MenuItem,
 } from '@mui/material';
 import { Add, PlayArrow, Stop, Delete, Terminal, Public, Download, ContentCopy, OpenInNew, Close } from '@mui/icons-material';
 import StudentLayout from '../../components/StudentLayout';
@@ -85,6 +86,17 @@ const CONTAINER_PRESETS = [
   },
 ];
 
+const DURATION_OPTIONS = [
+  { label: '30 minutes', ms: 30 * 60 * 1000 },
+  { label: '1 hour', ms: 60 * 60 * 1000 },
+  { label: '2 hours', ms: 2 * 60 * 60 * 1000 },
+  { label: '4 hours (Default)', ms: 4 * 60 * 60 * 1000 },
+  { label: '6 hours', ms: 6 * 60 * 60 * 1000 },
+  { label: '8 hours', ms: 8 * 60 * 60 * 1000 },
+  { label: '12 hours', ms: 12 * 60 * 60 * 1000 },
+  { label: '24 hours', ms: 24 * 60 * 60 * 1000 },
+];
+
 function Containers() {
   const navigate = useNavigate();
   const [containers, setContainers] = useState([]);
@@ -92,6 +104,8 @@ function Containers() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [createDialog, setCreateDialog] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [customMinutesMode, setCustomMinutesMode] = useState(false);
   const [creating, setCreating] = useState(false);
   const [actionLoading, setActionLoading] = useState(null); // Track which container is being acted upon
   const [newContainer, setNewContainer] = useState({
@@ -219,6 +233,7 @@ function Containers() {
 
   const handleCreateContainer = async () => {
     setCreating(true);
+    setCreateError('');
     setError('');
     setSuccess('');
     try {
@@ -253,6 +268,8 @@ function Containers() {
       const response = await containerService.createContainer(payload);
       if (response.success) {
         setCreateDialog(false);
+        setCreateError('');
+        setCustomMinutesMode(false);
         setSuccess('Container created successfully');
         setNewContainer({
           image: 'ubuntu:latest',
@@ -266,10 +283,10 @@ function Containers() {
         });
         fetchContainers(false);
       } else {
-        setError(response.message || 'Failed to create container');
+        setCreateError(response.message || 'Failed to create container');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create container');
+      setCreateError(err.response?.data?.message || 'Failed to create container');
     } finally {
       setCreating(false);
     }
@@ -412,7 +429,10 @@ function Containers() {
         <Button
           variant="contained"
           startIcon={<Add />}
-          onClick={() => setCreateDialog(true)}
+          onClick={() => {
+            setCreateError('');
+            setCreateDialog(true);
+          }}
         >
           Create Container
         </Button>
@@ -430,13 +450,14 @@ function Containers() {
               <TableCell><strong>CPU</strong></TableCell>
               <TableCell><strong>RAM</strong></TableCell>
               <TableCell><strong>Device</strong></TableCell>
+              <TableCell><strong>Expires</strong></TableCell>
               <TableCell><strong>Actions</strong></TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {containers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} align="center">
+                <TableCell colSpan={7} align="center">
                   <Typography variant="body2" color="text.secondary">
                     No containers found. Click "Create Container" to get started.
                   </Typography>
@@ -457,6 +478,16 @@ function Containers() {
                   <TableCell>{container.allocatedCpuCores} cores</TableCell>
                   <TableCell>{(container.allocatedRamBytes / (1024 * 1024 * 1024)).toFixed(1)} GB</TableCell>
                   <TableCell>{container.device?.hostname || 'N/A'}</TableCell>
+                  <TableCell>
+                    {container.expiresAt
+                      ? new Date(container.expiresAt).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '—'}
+                  </TableCell>
                   <TableCell>
                     {container.status === 'RUNNING' && (
                       <>
@@ -535,9 +566,14 @@ function Containers() {
       </TableContainer>
 
       {/* Create Container Dialog */}
-      <Dialog open={createDialog} onClose={() => setCreateDialog(false)} maxWidth="sm" fullWidth>
+      <Dialog open={createDialog} onClose={() => !creating && setCreateDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Create New Container</DialogTitle>
         <DialogContent>
+          {createError && (
+            <Alert severity="error" sx={{ mt: 1, mb: 2 }} onClose={() => setCreateError('')}>
+              {createError}
+            </Alert>
+          )}
           <Box sx={{ mt: 1, mb: 2 }}>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
               Quick Workload Presets (click to populate):
@@ -616,6 +652,47 @@ function Containers() {
                 inputProps={{ min: 10, max: 100 }}
               />
             </Grid>
+            <Grid item xs={12} sm={customMinutesMode ? 6 : 12}>
+              <TextField
+                select
+                fullWidth
+                label="Required Duration"
+                value={customMinutesMode ? 'custom' : newContainer.lifetimeMs}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'custom') {
+                    setCustomMinutesMode(true);
+                  } else {
+                    setCustomMinutesMode(false);
+                    setNewContainer({ ...newContainer, lifetimeMs: Number(val) });
+                  }
+                }}
+                helperText="Scheduler verifies a device is free of lab classes for your entire requested duration"
+              >
+                {DURATION_OPTIONS.map((opt) => (
+                  <MenuItem key={opt.ms} value={opt.ms}>
+                    {opt.label}
+                  </MenuItem>
+                ))}
+                <MenuItem value="custom">Custom (minutes)...</MenuItem>
+              </TextField>
+            </Grid>
+            {customMinutesMode && (
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  type="number"
+                  label="Custom Duration (Minutes)"
+                  value={Math.round((newContainer.lifetimeMs || 3600000) / 60000)}
+                  onChange={(e) => {
+                    const mins = Math.max(5, Math.min(10080, parseInt(e.target.value, 10) || 30));
+                    setNewContainer({ ...newContainer, lifetimeMs: mins * 60 * 1000 });
+                  }}
+                  inputProps={{ min: 5, max: 10080 }}
+                  helperText="Min 5 minutes, max 7 days (10080 min)"
+                />
+              </Grid>
+            )}
             <Grid item xs={12}>
               <TextField
                 fullWidth

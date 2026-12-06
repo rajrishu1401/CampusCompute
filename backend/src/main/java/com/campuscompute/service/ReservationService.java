@@ -11,10 +11,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Service for managing lab reservations
@@ -208,6 +213,82 @@ public class ReservationService {
      */
     public List<Reservation> getReservationsBetween(LocalDateTime start, LocalDateTime end) {
         return reservationRepository.findReservationsBetween(start, end);
+    }
+
+    public record LabScheduleConflict(
+            LocalDateTime conflictStart,
+            LocalDateTime conflictEnd,
+            String description,
+            boolean activeNow,
+            long freeMinutesRemaining
+    ) {}
+
+    /**
+     * Find the earliest class reservation overlapping [startInstant, startInstant + durationMs)
+     * in each reservation's own IANA timezone. Returns empty if the lab is free for the full duration.
+     */
+    public Optional<LabScheduleConflict> findConflictInWindow(Long labId, Instant startInstant, long durationMs) {
+        if (labId == null || startInstant == null) {
+            return Optional.empty();
+        }
+        long safeDurationMs = Math.max(60_000L, durationMs);
+        Instant endInstant = startInstant.plusMillis(safeDurationMs);
+        List<Reservation> labReservations = reservationRepository.findByLabId(labId);
+
+        LabScheduleConflict earliest = null;
+        for (Reservation r : labReservations) {
+            ZoneId zone = resolveZone(r.getTimeZone());
+            LocalDateTime winStart = LocalDateTime.ofInstant(startInstant, zone);
+            LocalDateTime winEnd = LocalDateTime.ofInstant(endInstant, zone);
+            Optional<LabScheduleConflict> match = evaluateConflict(r, winStart, winEnd);
+            if (match.isPresent()) {
+                LabScheduleConflict c = match.get();
+                if (earliest == null || c.freeMinutesRemaining() < earliest.freeMinutesRemaining()
+                        || (c.activeNow() && !earliest.activeNow())) {
+                    earliest = c;
+                }
+            }
+        }
+        return Optional.ofNullable(earliest);
+    }
+
+    private Optional<LabScheduleConflict> evaluateConflict(Reservation r, LocalDateTime winStart, LocalDateTime winEnd) {
+        String desc = (r.getDescription() != null && !r.getDescription().isBlank())
+                ? r.getDescription() : "Scheduled Class";
+
+        if (!Boolean.TRUE.equals(r.getRecurring())) {
+            if (r.getStartTime().isBefore(winEnd) && r.getEndTime().isAfter(winStart)) {
+                boolean activeNow = !winStart.isBefore(r.getStartTime()) && winStart.isBefore(r.getEndTime());
+                long freeMins = activeNow ? 0L : Math.max(0L, Duration.between(winStart, r.getStartTime()).toMinutes());
+                return Optional.of(new LabScheduleConflict(r.getStartTime(), r.getEndTime(), desc, activeNow, freeMins));
+            }
+            return Optional.empty();
+        }
+
+        if (r.getDayOfWeek() == null) {
+            return Optional.empty();
+        }
+        LocalTime startT = r.getStartTime().toLocalTime();
+        LocalTime endT = r.getEndTime().toLocalTime();
+        if (!endT.isAfter(startT)) {
+            return Optional.empty();
+        }
+
+        LocalDate startDate = winStart.toLocalDate();
+        LocalDate endDate = winEnd.toLocalDate();
+        for (LocalDate d = startDate; !d.isAfter(endDate); d = d.plusDays(1)) {
+            if ((d.getDayOfWeek().getValue() % 7) != r.getDayOfWeek()) {
+                continue;
+            }
+            LocalDateTime occStart = LocalDateTime.of(d, startT);
+            LocalDateTime occEnd = LocalDateTime.of(d, endT);
+            if (occStart.isBefore(winEnd) && occEnd.isAfter(winStart)) {
+                boolean activeNow = !winStart.isBefore(occStart) && winStart.isBefore(occEnd);
+                long freeMins = activeNow ? 0L : Math.max(0L, Duration.between(winStart, occStart).toMinutes());
+                return Optional.of(new LabScheduleConflict(occStart, occEnd, desc, activeNow, freeMins));
+            }
+        }
+        return Optional.empty();
     }
 
     /**

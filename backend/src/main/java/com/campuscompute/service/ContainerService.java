@@ -86,8 +86,11 @@ public class ContainerService {
         container.setAllocatedDiskBytes(diskBytes);
         container.setExposedPortsCsv(portsCsv);
         container.setCommand(cleanCommand);
+        long safeLifetimeMs = (lifetimeMs != null && lifetimeMs > 0)
+            ? Math.max(300_000L, Math.min(604_800_000L, lifetimeMs))
+            : 14_400_000L;
         container.setExpiresAt(LocalDateTime.now().plus(
-            java.time.Duration.ofMillis(lifetimeMs)
+            java.time.Duration.ofMillis(safeLifetimeMs)
         ));
         
         container = containerRepository.save(container);
@@ -100,7 +103,7 @@ public class ContainerService {
             request.setCpuCores(cpuCores);
             request.setRamBytes(ramBytes);
             request.setDiskBytes(diskBytes);
-            request.setLifetimeMs(lifetimeMs);
+            request.setLifetimeMs(safeLifetimeMs);
             
             Long orgId = user.getOrganization() != null ? user.getOrganization().getId() : null;
             Device selectedDevice = schedulerService.selectBestDevice(request, orgId);
@@ -411,7 +414,11 @@ public class ContainerService {
             throw new IllegalStateException("Host device " + container.getDevice().getHostname() + " is currently OFFLINE");
         }
 
-        String labBlockReason = schedulerService.getLabBlockReason(container.getDevice(), LocalDateTime.now());
+        long remainingMs = (container.getExpiresAt() != null && container.getExpiresAt().isAfter(LocalDateTime.now()))
+                ? Math.max(300_000L, java.time.Duration.between(LocalDateTime.now(), container.getExpiresAt()).toMillis())
+                : 14_400_000L;
+        String labBlockReason = schedulerService.getLabBlockReasonForWindow(
+                container.getDevice(), java.time.Instant.now(), remainingMs);
         if (labBlockReason != null) {
             throw new IllegalStateException("Cannot start container on " + container.getDevice().getHostname() + ": " + labBlockReason);
         }

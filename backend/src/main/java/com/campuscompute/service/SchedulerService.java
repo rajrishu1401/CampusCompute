@@ -13,8 +13,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Scheduler Service - Core component for device selection
@@ -51,42 +54,138 @@ public class SchedulerService {
      * Select the best device for a container request, optionally scoped to an organization
      */
     public Device selectBestDevice(ContainerRequest request, Long organizationId) {
-        log.info("Selecting device for container request (org={}): {} cores, {} MB RAM",
-            organizationId, request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
+        long durationMs = (request.getLifetimeMs() != null && request.getLifetimeMs() > 0)
+            ? request.getLifetimeMs()
+            : 14_400_000L;
+        log.info("Selecting device for container request (org={}, duration={}m): {} cores, {} MB RAM",
+            organizationId, durationMs / 60_000L, request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
 
-        LocalDateTime now = LocalDateTime.now();
-        List<Device> onlineDevices = deviceRepository.findOnlineDevicesWithLabDetails().stream()
+        Instant nowInstant = Instant.now();
+        List<Device> orgOnlineDevices = deviceRepository.findOnlineDevicesWithLabDetails().stream()
             .filter(d -> Boolean.TRUE.equals(d.getEnabled()))
             .filter(d -> organizationId == null || (d.getOrganization() != null && organizationId.equals(d.getOrganization().getId())))
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
-            .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
 
-        if (onlineDevices.isEmpty()) {
-            log.error("No unblocked online devices available (org={})", organizationId);
-            throw new NoDeviceAvailableException(
-                "No unblocked online devices available (all online nodes are either in closed labs, reserved by lab classes, or offline)");
+        if (orgOnlineDevices.isEmpty()) {
+            log.error("No online devices connected (org={})", organizationId);
+            throw new NoDeviceAvailableException("No compute devices are currently online in your organization.");
         }
 
-        log.info("Found {} eligible online devices", onlineDevices.size());
+        List<Device> eligibleDevices = new ArrayList<>();
+        List<String> scheduleBlockedWithCapacity = new ArrayList<>();
+        List<Device> freeButInsufficientHardware = new ArrayList<>();
+
+        for (Device d : orgOnlineDevices) {
+            String blockReason = getLabBlockReasonForWindow(d, nowInstant, durationMs);
+            boolean fitsHardware = hasSufficientHardware(d, request);
+
+            if (blockReason == null && fitsHardware) {
+                eligibleDevices.add(d);
+            } else if (blockReason != null && fitsHardware) {
+                scheduleBlockedWithCapacity.add(d.getHostname() + " (" + blockReason + ")");
+                log.info("Excluding device {} ({}): {}", d.getId(), d.getHostname(), blockReason);
+            } else if (blockReason == null) {
+                freeButInsufficientHardware.add(d);
+                log.info("Device {} ({}) is free for {}m but lacks capacity (avail CPU={}, RAM={}GB)",
+                    d.getId(), d.getHostname(), durationMs / 60_000L,
+                    d.getTotalCpuCores() - d.getUsedCpuCores(),
+                    String.format("%.1f", (d.getTotalRamBytes() - d.getUsedRamBytes()) / (1024.0 * 1024 * 1024)));
+            } else {
+                log.info("Excluding device {} ({}): {} (also insufficient capacity)", d.getId(), d.getHostname(), blockReason);
+            }
+        }
+
+        if (eligibleDevices.isEmpty()) {
+            throw new NoDeviceAvailableException(buildUnavailabilityMessage(
+                request, durationMs, orgOnlineDevices.size(), scheduleBlockedWithCapacity, freeButInsufficientHardware
+            ));
+        }
+
+        log.info("Found {} eligible online devices for {}m window", eligibleDevices.size(), durationMs / 60_000L);
 
         SchedulingStrategy strategy = getStrategy();
         log.info("Using scheduling strategy: {}", strategy.getStrategyName());
 
-        Device selectedDevice = strategy.selectDevice(onlineDevices, request);
-
+        Device selectedDevice = strategy.selectDevice(eligibleDevices, request);
         if (selectedDevice == null) {
-            log.error("No suitable device found for request");
-            throw new NoDeviceAvailableException(
-                String.format("No device available with %d cores, %d MB RAM, %d MB disk",
-                    request.getCpuCores(),
-                    request.getRamBytes() / (1024 * 1024),
-                    request.getDiskBytes() / (1024 * 1024))
-            );
+            throw new NoDeviceAvailableException(buildUnavailabilityMessage(
+                request, durationMs, orgOnlineDevices.size(), scheduleBlockedWithCapacity, freeButInsufficientHardware
+            ));
         }
 
         log.info("Selected device: {} ({})", selectedDevice.getId(), selectedDevice.getHostname());
         return selectedDevice;
+    }
+
+    private boolean hasSufficientHardware(Device device, ContainerRequest request) {
+        long availCpu = (device.getTotalCpuCores() != null ? device.getTotalCpuCores() : 0)
+            - (device.getUsedCpuCores() != null ? device.getUsedCpuCores() : 0);
+        long availRam = (device.getTotalRamBytes() != null ? device.getTotalRamBytes() : 0L)
+            - (device.getUsedRamBytes() != null ? device.getUsedRamBytes() : 0L);
+        long availDisk = (device.getTotalDiskBytes() != null ? device.getTotalDiskBytes() : 0L)
+            - (device.getUsedDiskBytes() != null ? device.getUsedDiskBytes() : 0L);
+        long reqDisk = request.getDiskBytes() != null ? request.getDiskBytes() : 0L;
+
+        return availCpu >= request.getCpuCores()
+            && availRam >= request.getRamBytes()
+            && availDisk >= reqDisk;
+    }
+
+    private String buildUnavailabilityMessage(
+            ContainerRequest request,
+            long durationMs,
+            int totalOnline,
+            List<String> scheduleBlockedWithCapacity,
+            List<Device> freeButInsufficientHardware) {
+
+        String reqSummary = String.format("%d CPU core(s), %.1f GB RAM, %.0f GB disk for %s",
+            request.getCpuCores(),
+            request.getRamBytes() / (1024.0 * 1024 * 1024),
+            (request.getDiskBytes() != null ? request.getDiskBytes() : 0L) / (1024.0 * 1024 * 1024),
+            formatDuration(durationMs));
+
+        if (!scheduleBlockedWithCapacity.isEmpty() && freeButInsufficientHardware.isEmpty()) {
+            return String.format(
+                "Requested %s could not be allocated: devices had enough CPU/RAM, but were unavailable due to lab status/schedule [%s].",
+                reqSummary, String.join("; ", scheduleBlockedWithCapacity));
+        }
+
+        if (scheduleBlockedWithCapacity.isEmpty() && !freeButInsufficientHardware.isEmpty()) {
+            Device bestFree = freeButInsufficientHardware.stream()
+                .max((a, b) -> Long.compare(
+                    (a.getTotalRamBytes() - a.getUsedRamBytes()),
+                    (b.getTotalRamBytes() - b.getUsedRamBytes())))
+                .orElse(freeButInsufficientHardware.get(0));
+            int bestCpu = Math.max(0, bestFree.getTotalCpuCores() - bestFree.getUsedCpuCores());
+            double bestRamGb = Math.max(0L, bestFree.getTotalRamBytes() - bestFree.getUsedRamBytes()) / (1024.0 * 1024 * 1024);
+            double bestDiskGb = Math.max(0L, bestFree.getTotalDiskBytes() - bestFree.getUsedDiskBytes()) / (1024.0 * 1024 * 1024);
+            return String.format(
+                "Requested resources (%s) exceed currently available capacity on all %d free online node(s). Highest available is on %s (%d CPU cores, %.1f GB RAM, %.0f GB disk free).",
+                reqSummary, freeButInsufficientHardware.size(), bestFree.getHostname(), bestCpu, bestRamGb, bestDiskGb);
+        }
+
+        if (!scheduleBlockedWithCapacity.isEmpty()) {
+            Device bestFree = freeButInsufficientHardware.get(0);
+            int bestCpu = Math.max(0, bestFree.getTotalCpuCores() - bestFree.getUsedCpuCores());
+            double bestRamGb = Math.max(0L, bestFree.getTotalRamBytes() - bestFree.getUsedRamBytes()) / (1024.0 * 1024 * 1024);
+            return String.format(
+                "No device available for %s. Nodes with enough resources are blocked by lab schedules [%s], while free nodes lack requested capacity (best free: %s with %d cores, %.1f GB RAM free).",
+                reqSummary, String.join("; ", scheduleBlockedWithCapacity), bestFree.getHostname(), bestCpu, bestRamGb);
+        }
+
+        return String.format(
+            "All %d online device(s) lack the requested resources (%s) or belong to closed/booked labs.",
+            totalOnline, reqSummary);
+    }
+
+    private String formatDuration(long durationMs) {
+        long totalMins = Math.max(1L, durationMs / 60_000L);
+        long hrs = totalMins / 60L;
+        long mins = totalMins % 60L;
+        if (hrs > 0 && mins > 0) return hrs + "h " + mins + "m";
+        if (hrs > 0) return hrs + "h";
+        return mins + "m";
     }
 
     /**
@@ -146,9 +245,9 @@ public class SchedulerService {
     }
 
     /**
-     * Return human-readable reason if a device's assigned lab blocks allocation right now, or null if permitted.
+     * Return human-readable reason if a device's assigned lab blocks allocation over [nowInstant, nowInstant + durationMs), or null if permitted.
      */
-    public String getLabBlockReason(Device device, LocalDateTime now) {
+    public String getLabBlockReasonForWindow(Device device, Instant nowInstant, long durationMs) {
         if (device == null || device.getLab() == null) {
             return null;
         }
@@ -159,10 +258,24 @@ public class SchedulerService {
         if (lab.getFaculty() == null) {
             return "Lab '" + lab.getName() + "' has no assigned faculty (closed for resource pooling)";
         }
-        if (reservationService.isLabBlockedNow(lab.getId())) {
-            return "Lab '" + lab.getName() + "' is currently booked by a class reservation";
+        Optional<ReservationService.LabScheduleConflict> conflictOpt =
+            reservationService.findConflictInWindow(lab.getId(), nowInstant, durationMs);
+        if (conflictOpt.isPresent()) {
+            ReservationService.LabScheduleConflict conflict = conflictOpt.get();
+            if (conflict.activeNow()) {
+                return "Lab '" + lab.getName() + "' is currently booked (" + conflict.description() + ")";
+            }
+            return "Lab '" + lab.getName() + "' is only free for " + conflict.freeMinutesRemaining()
+                + " min (next booking '" + conflict.description() + "' starts before requested duration ends)";
         }
         return null;
+    }
+
+    /**
+     * Return human-readable reason if a device's assigned lab blocks allocation right now, or null if permitted.
+     */
+    public String getLabBlockReason(Device device, LocalDateTime now) {
+        return getLabBlockReasonForWindow(device, Instant.now(), 60_000L);
     }
 
     private boolean isDeviceBlockedByLabSchedule(Device device, LocalDateTime now) {

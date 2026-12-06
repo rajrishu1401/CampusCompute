@@ -200,8 +200,91 @@ class LabAndFacultyManagementTest {
         assertNotNull(scheduler.getLabBlockReason(laptop, LocalDateTime.now()));
         assertNull(scheduler.getLabBlockReason(tsk, LocalDateTime.now()));
 
-        // When only closed-lab LAPTOP is online, allocation must throw NoDeviceAvailableException
+        // When only closed-lab LAPTOP is online, allocation must throw NoDeviceAvailableException with clear reason
         when(deviceRepository.findOnlineDevicesWithLabDetails()).thenReturn(List.of(laptop));
-        assertThrows(NoDeviceAvailableException.class, () -> scheduler.selectBestDevice(req, 1L));
+        NoDeviceAvailableException closedEx =
+                assertThrows(NoDeviceAvailableException.class, () -> scheduler.selectBestDevice(req, 1L));
+        assertTrue(closedEx.getMessage().contains("no assigned faculty"));
+    }
+
+    @Test
+    void schedulerService_rejectsWhenUpcomingLabScheduleShortensWindowAndDiagnosesReason() {
+        FirstAvailableStrategy firstAvailable = new FirstAvailableStrategy();
+        AdaptiveSchedulerStrategy adaptive = mock(AdaptiveSchedulerStrategy.class);
+        WebSocketSessionManager sessionManager = mock(WebSocketSessionManager.class);
+        SchedulerService scheduler = new SchedulerService(
+                deviceRepository, reservationService, adaptive, firstAvailable, sessionManager
+        );
+        org.springframework.test.util.ReflectionTestUtils.setField(scheduler, "strategyName", "first-available");
+
+        Organization org = new Organization();
+        org.setId(1L);
+
+        User faculty = new User();
+        faculty.setId(5L);
+
+        Lab socsLab = new Lab();
+        socsLab.setId(100L);
+        socsLab.setName("SOCS LAB");
+        socsLab.setIsActive(true);
+        socsLab.setFaculty(faculty);
+
+        Device labPc = new Device();
+        labPc.setId(11L);
+        labPc.setHostname("LAB-PC-1");
+        labPc.setEnabled(true);
+        labPc.setStatus(Device.DeviceStatus.ONLINE);
+        labPc.setOrganization(org);
+        labPc.setLab(socsLab);
+        labPc.setTotalCpuCores(8);
+        labPc.setUsedCpuCores(0);
+        labPc.setTotalRamBytes(16L * 1024 * 1024 * 1024);
+        labPc.setUsedRamBytes(0L);
+        labPc.setTotalDiskBytes(200L * 1024 * 1024 * 1024);
+        labPc.setUsedDiskBytes(0L);
+
+        WebSocketSession wsSession = mock(WebSocketSession.class);
+        when(sessionManager.getSession(11L)).thenReturn(Optional.of(wsSession));
+        when(deviceRepository.findOnlineDevicesWithLabDetails()).thenReturn(List.of(labPc));
+
+        // Upcoming class in 45 min
+        Reservation upcoming = new Reservation();
+        upcoming.setRecurring(false);
+        upcoming.setDescription("DBMS Practical");
+        upcoming.setTimeZone("Asia/Kolkata");
+        LocalDateTime nowIst = LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata"));
+        upcoming.setStartTime(nowIst.plusMinutes(45));
+        upcoming.setEndTime(nowIst.plusMinutes(105));
+        when(reservationRepository.findByLabId(100L)).thenReturn(List.of(upcoming));
+
+        // 1) Requesting 2 hours must FAIL with schedule-conflict diagnostic
+        ContainerRequest twoHours = new ContainerRequest();
+        twoHours.setImage("ubuntu:latest");
+        twoHours.setCpuCores(2);
+        twoHours.setRamBytes(2L * 1024 * 1024 * 1024);
+        twoHours.setDiskBytes(10L * 1024 * 1024 * 1024);
+        twoHours.setLifetimeMs(2L * 60 * 60 * 1000);
+
+        NoDeviceAvailableException schedEx =
+                assertThrows(NoDeviceAvailableException.class, () -> scheduler.selectBestDevice(twoHours, 1L));
+        assertTrue(schedEx.getMessage().contains("schedule"));
+        assertTrue(schedEx.getMessage().contains("DBMS Practical"));
+
+        // 2) Requesting 30 minutes (fits before 45-min class) succeeds on LAB-PC-1
+        twoHours.setLifetimeMs(30L * 60 * 1000);
+        assertEquals(11L, scheduler.selectBestDevice(twoHours, 1L).getId());
+
+        // 3) Requesting 30 minutes with 32 cores fails with hardware-capacity diagnostic
+        ContainerRequest hugeReq = new ContainerRequest();
+        hugeReq.setImage("ubuntu:latest");
+        hugeReq.setCpuCores(32);
+        hugeReq.setRamBytes(64L * 1024 * 1024 * 1024);
+        hugeReq.setDiskBytes(10L * 1024 * 1024 * 1024);
+        hugeReq.setLifetimeMs(30L * 60 * 1000);
+
+        NoDeviceAvailableException capEx =
+                assertThrows(NoDeviceAvailableException.class, () -> scheduler.selectBestDevice(hugeReq, 1L));
+        assertTrue(capEx.getMessage().contains("exceed currently available capacity"));
+        assertTrue(capEx.getMessage().contains("LAB-PC-1"));
     }
 }
