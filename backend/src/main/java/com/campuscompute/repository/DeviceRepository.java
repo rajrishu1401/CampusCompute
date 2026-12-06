@@ -43,6 +43,12 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     List<Device> findByStatusAndEnabledTrue(Device.DeviceStatus status);
 
     /**
+     * Find all enabled online devices with lab & managing faculty eagerly fetched
+     */
+    @Query("SELECT d FROM Device d LEFT JOIN FETCH d.lab l LEFT JOIN FETCH l.faculty WHERE d.status = 'ONLINE' AND d.enabled = true")
+    List<Device> findOnlineDevicesWithLabDetails();
+
+    /**
      * Find devices by lab name
      */
     List<Device> findByLabName(String labName);

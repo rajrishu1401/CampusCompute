@@ -53,7 +53,7 @@ public interface ContainerRepository extends JpaRepository<Container, Long> {
     /**
      * Find container by ID with all relationships eagerly loaded
      */
-    @Query("SELECT c FROM Container c LEFT JOIN FETCH c.device LEFT JOIN FETCH c.user u LEFT JOIN FETCH u.organization WHERE c.id = :id")
+    @Query("SELECT c FROM Container c LEFT JOIN FETCH c.device d LEFT JOIN FETCH d.lab l LEFT JOIN FETCH l.faculty LEFT JOIN FETCH c.user u LEFT JOIN FETCH u.organization WHERE c.id = :id")
     Optional<Container> findByIdWithRelationships(@Param("id") Long id);
 
     /**

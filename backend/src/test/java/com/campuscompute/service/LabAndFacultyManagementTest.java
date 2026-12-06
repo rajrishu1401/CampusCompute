@@ -1,20 +1,26 @@
 package com.campuscompute.service;
 
+import com.campuscompute.dto.ContainerRequest;
 import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Lab;
 import com.campuscompute.entity.Organization;
 import com.campuscompute.entity.Reservation;
 import com.campuscompute.entity.User;
+import com.campuscompute.exception.NoDeviceAvailableException;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.LabRepository;
 import com.campuscompute.repository.OrganizationRepository;
 import com.campuscompute.repository.ReservationRepository;
 import com.campuscompute.repository.UserRepository;
+import com.campuscompute.scheduler.AdaptiveSchedulerStrategy;
+import com.campuscompute.scheduler.FirstAvailableStrategy;
+import com.campuscompute.websocket.WebSocketSessionManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.socket.WebSocketSession;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -109,5 +115,74 @@ class LabAndFacultyManagementTest {
         assertNull(unassigned.getFaculty());
         verify(reservationRepository, never()).delete(any());
         verify(reservationRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    void schedulerService_excludesClosedLabDeviceAndAllowsUnassignedPoolDevice() {
+        FirstAvailableStrategy firstAvailable = new FirstAvailableStrategy();
+        AdaptiveSchedulerStrategy adaptive = mock(AdaptiveSchedulerStrategy.class);
+        WebSocketSessionManager sessionManager = mock(WebSocketSessionManager.class);
+        SchedulerService scheduler = new SchedulerService(
+                deviceRepository, reservationService, adaptive, firstAvailable, sessionManager
+        );
+        org.springframework.test.util.ReflectionTestUtils.setField(scheduler, "strategyName", "first-available");
+
+        Organization org = new Organization();
+        org.setId(1L);
+
+        Lab closedLab = new Lab();
+        closedLab.setId(2L);
+        closedLab.setName("SOCS LAB 2");
+        closedLab.setIsActive(true);
+        closedLab.setFaculty(null);
+
+        Device laptop = new Device();
+        laptop.setId(10L);
+        laptop.setHostname("LAPTOP-IQ7I38PQ");
+        laptop.setEnabled(true);
+        laptop.setStatus(Device.DeviceStatus.ONLINE);
+        laptop.setOrganization(org);
+        laptop.setLab(closedLab);
+        laptop.setTotalCpuCores(8);
+        laptop.setUsedCpuCores(0);
+        laptop.setTotalRamBytes(16L * 1024 * 1024 * 1024);
+        laptop.setUsedRamBytes(0L);
+        laptop.setTotalDiskBytes(200L * 1024 * 1024 * 1024);
+        laptop.setUsedDiskBytes(0L);
+
+        Device tsk = new Device();
+        tsk.setId(20L);
+        tsk.setHostname("TSK");
+        tsk.setEnabled(true);
+        tsk.setStatus(Device.DeviceStatus.ONLINE);
+        tsk.setOrganization(org);
+        tsk.setLab(null);
+        tsk.setTotalCpuCores(4);
+        tsk.setUsedCpuCores(0);
+        tsk.setTotalRamBytes(8L * 1024 * 1024 * 1024);
+        tsk.setUsedRamBytes(0L);
+        tsk.setTotalDiskBytes(100L * 1024 * 1024 * 1024);
+        tsk.setUsedDiskBytes(0L);
+
+        WebSocketSession wsSession = mock(WebSocketSession.class);
+        when(sessionManager.getSession(10L)).thenReturn(Optional.of(wsSession));
+        when(sessionManager.getSession(20L)).thenReturn(Optional.of(wsSession));
+
+        ContainerRequest req = new ContainerRequest();
+        req.setImage("ubuntu:latest");
+        req.setCpuCores(1);
+        req.setRamBytes(1024L * 1024 * 1024);
+        req.setDiskBytes(10L * 1024 * 1024 * 1024);
+
+        // With both LAPTOP (closed lab) and TSK (unassigned), only TSK may be selected
+        when(deviceRepository.findOnlineDevicesWithLabDetails()).thenReturn(List.of(laptop, tsk));
+        Device selected = scheduler.selectBestDevice(req, 1L);
+        assertEquals(20L, selected.getId());
+        assertNotNull(scheduler.getLabBlockReason(laptop, LocalDateTime.now()));
+        assertNull(scheduler.getLabBlockReason(tsk, LocalDateTime.now()));
+
+        // When only closed-lab LAPTOP is online, allocation must throw NoDeviceAvailableException
+        when(deviceRepository.findOnlineDevicesWithLabDetails()).thenReturn(List.of(laptop));
+        assertThrows(NoDeviceAvailableException.class, () -> scheduler.selectBestDevice(req, 1L));
     }
 }

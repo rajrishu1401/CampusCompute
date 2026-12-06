@@ -42,36 +42,39 @@ public class SchedulerService {
     
     /**
      * Select the best device for a container request
-     * 
-     * @param request Container creation request
-     * @return Selected device
-     * @throws NoDeviceAvailableException if no suitable device found
      */
     public Device selectBestDevice(ContainerRequest request) {
-        log.info("Selecting device for container request: {} cores, {} MB RAM", 
-            request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
-        
-        // Get all online devices
+        return selectBestDevice(request, (Long) null);
+    }
+
+    /**
+     * Select the best device for a container request, optionally scoped to an organization
+     */
+    public Device selectBestDevice(ContainerRequest request, Long organizationId) {
+        log.info("Selecting device for container request (org={}): {} cores, {} MB RAM",
+            organizationId, request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
+
         LocalDateTime now = LocalDateTime.now();
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+        List<Device> onlineDevices = deviceRepository.findOnlineDevicesWithLabDetails().stream()
+            .filter(d -> Boolean.TRUE.equals(d.getEnabled()))
+            .filter(d -> organizationId == null || (d.getOrganization() != null && organizationId.equals(d.getOrganization().getId())))
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
             .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
-        
+
         if (onlineDevices.isEmpty()) {
-            log.error("No online devices available");
-            throw new NoDeviceAvailableException("No online devices available for scheduling");
+            log.error("No unblocked online devices available (org={})", organizationId);
+            throw new NoDeviceAvailableException(
+                "No unblocked online devices available (all online nodes are either in closed labs, reserved by lab classes, or offline)");
         }
-        
-        log.info("Found {} online devices", onlineDevices.size());
-        
-        // Select strategy
+
+        log.info("Found {} eligible online devices", onlineDevices.size());
+
         SchedulingStrategy strategy = getStrategy();
         log.info("Using scheduling strategy: {}", strategy.getStrategyName());
-        
-        // Select device
+
         Device selectedDevice = strategy.selectDevice(onlineDevices, request);
-        
+
         if (selectedDevice == null) {
             log.error("No suitable device found for request");
             throw new NoDeviceAvailableException(
@@ -81,36 +84,37 @@ public class SchedulerService {
                     request.getDiskBytes() / (1024 * 1024))
             );
         }
-        
+
         log.info("Selected device: {} ({})", selectedDevice.getId(), selectedDevice.getHostname());
         return selectedDevice;
     }
-    
+
     /**
      * Select device with explicit strategy
      */
     public Device selectBestDevice(ContainerRequest request, String strategyName) {
         SchedulingStrategy strategy = getStrategyByName(strategyName);
-        
+
         LocalDateTime now = LocalDateTime.now();
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+        List<Device> onlineDevices = deviceRepository.findOnlineDevicesWithLabDetails().stream()
+            .filter(d -> Boolean.TRUE.equals(d.getEnabled()))
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
             .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
-        
+
         if (onlineDevices.isEmpty()) {
             throw new NoDeviceAvailableException("No online devices available");
         }
-        
+
         Device selectedDevice = strategy.selectDevice(onlineDevices, request);
-        
+
         if (selectedDevice == null) {
             throw new NoDeviceAvailableException("No suitable device found");
         }
-        
+
         return selectedDevice;
     }
-    
+
     /**
      * Calculate score for a device (for testing/debugging)
      */
@@ -118,18 +122,19 @@ public class SchedulerService {
         SchedulingStrategy strategy = getStrategy();
         return strategy.calculateDeviceScore(device, request);
     }
-    
+
     /**
      * Calculate scores for all online devices (for debugging)
      */
     public List<DeviceScore> calculateAllDeviceScores(ContainerRequest request) {
         LocalDateTime now = LocalDateTime.now();
-        List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
+        List<Device> onlineDevices = deviceRepository.findOnlineDevicesWithLabDetails().stream()
+            .filter(d -> Boolean.TRUE.equals(d.getEnabled()))
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
             .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
         SchedulingStrategy strategy = getStrategy();
-        
+
         return onlineDevices.stream()
             .map(device -> new DeviceScore(
                 device.getId(),
@@ -140,27 +145,33 @@ public class SchedulerService {
             .toList();
     }
 
-    private boolean isDeviceBlockedByLabSchedule(Device device, LocalDateTime now) {
-        if (device.getLab() == null) {
-            return false;
+    /**
+     * Return human-readable reason if a device's assigned lab blocks allocation right now, or null if permitted.
+     */
+    public String getLabBlockReason(Device device, LocalDateTime now) {
+        if (device == null || device.getLab() == null) {
+            return null;
         }
         com.campuscompute.entity.Lab lab = device.getLab();
         if (!Boolean.TRUE.equals(lab.getIsActive())) {
-            log.info("Excluding device {} ({}): lab '{}' is inactive",
-                device.getId(), device.getHostname(), lab.getName());
-            return true;
+            return "Lab '" + lab.getName() + "' is inactive";
         }
         if (lab.getFaculty() == null) {
-            log.info("Excluding device {} ({}): lab '{}' has no assigned faculty (closed for pooling)",
-                device.getId(), device.getHostname(), lab.getName());
+            return "Lab '" + lab.getName() + "' has no assigned faculty (closed for resource pooling)";
+        }
+        if (reservationService.isLabBlockedAt(lab.getId(), now)) {
+            return "Lab '" + lab.getName() + "' is currently booked by a class reservation";
+        }
+        return null;
+    }
+
+    private boolean isDeviceBlockedByLabSchedule(Device device, LocalDateTime now) {
+        String reason = getLabBlockReason(device, now);
+        if (reason != null) {
+            log.info("Excluding device {} ({}): {}", device.getId(), device.getHostname(), reason);
             return true;
         }
-        boolean blocked = reservationService.isLabBlockedAt(lab.getId(), now);
-        if (blocked) {
-            log.info("Excluding device {} ({}): lab '{}' has an active class reservation",
-                device.getId(), device.getHostname(), lab.getName());
-        }
-        return blocked;
+        return false;
     }
     
     /**

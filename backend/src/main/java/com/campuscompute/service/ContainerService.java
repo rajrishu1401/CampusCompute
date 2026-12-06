@@ -102,7 +102,8 @@ public class ContainerService {
             request.setDiskBytes(diskBytes);
             request.setLifetimeMs(lifetimeMs);
             
-            Device selectedDevice = schedulerService.selectBestDevice(request);
+            Long orgId = user.getOrganization() != null ? user.getOrganization().getId() : null;
+            Device selectedDevice = schedulerService.selectBestDevice(request, orgId);
             log.info("Scheduler selected device {} for container {}", selectedDevice.getId(), container.getId());
             
             // STEP 4: Assign container to device
@@ -394,7 +395,7 @@ public class ContainerService {
     public Container restartContainer(Long containerId) {
         log.info("Restarting container ID: {}", containerId);
         
-        Container container = containerRepository.findById(containerId)
+        Container container = containerRepository.findByIdWithRelationships(containerId)
             .orElseThrow(() -> new IllegalArgumentException("Container not found: " + containerId));
         
         if (container.getStatus() != Container.ContainerStatus.STOPPED) {
@@ -408,6 +409,11 @@ public class ContainerService {
         if (container.getDevice().getStatus() != Device.DeviceStatus.ONLINE
                 || webSocketSessionManager.getSession(container.getDevice().getId()).isEmpty()) {
             throw new IllegalStateException("Host device " + container.getDevice().getHostname() + " is currently OFFLINE");
+        }
+
+        String labBlockReason = schedulerService.getLabBlockReason(container.getDevice(), LocalDateTime.now());
+        if (labBlockReason != null) {
+            throw new IllegalStateException("Cannot start container on " + container.getDevice().getHostname() + ": " + labBlockReason);
         }
         
         // Send RESTART_CONTAINER message to agent
