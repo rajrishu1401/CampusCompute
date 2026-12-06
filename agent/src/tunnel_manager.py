@@ -7,6 +7,7 @@ Provides:
 
 import asyncio
 import base64
+import json
 import logging
 import os
 import platform
@@ -14,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -117,10 +119,11 @@ class TunnelManager:
         )
 
         found_url: Optional[str] = None
+        registered = False
         lines_seen = []
         try:
-            async def _read_until_url():
-                nonlocal found_url
+            async def _read_until_ready():
+                nonlocal found_url, registered
                 while proc.stdout:
                     raw = await proc.stdout.readline()
                     if not raw:
@@ -128,12 +131,15 @@ class TunnelManager:
                     line = raw.decode("utf-8", errors="replace").strip()
                     if line:
                         lines_seen.append(line)
-                    match = TRYCLOUDFLARE_RE.search(line)
-                    if match:
-                        found_url = match.group(0)
+                    if not found_url:
+                        match = TRYCLOUDFLARE_RE.search(line)
+                        if match:
+                            found_url = match.group(0)
+                    if found_url and ("Registered tunnel connection" in line or "Initial protocol" in line):
+                        registered = True
                         return
 
-            await asyncio.wait_for(_read_until_url(), timeout=30)
+            await asyncio.wait_for(_read_until_ready(), timeout=35)
         except asyncio.TimeoutError:
             pass
 
@@ -157,13 +163,51 @@ class TunnelManager:
                 pass
 
         drain_task = asyncio.create_task(_drain())
+
+        # Wait until Cloudflare edge DNS propagates via DoH (1.1.1.1) without poisoning OS DNS cache
+        await asyncio.to_thread(self._wait_for_doh_dns, found_url, 15)
+
         self.http_tunnels[key] = {
             "process": proc,
             "url": found_url,
             "drain_task": drain_task,
         }
-        logger.info(f"Started quick tunnel for {container_id[:12]}:{container_port} -> {found_url}")
+        logger.info(f"Started quick tunnel for {container_id[:12]}:{container_port} -> {found_url} (registered={registered})")
         return found_url
+
+    @staticmethod
+    def _wait_for_doh_dns(tunnel_url: str, max_wait_seconds: int = 15):
+        """Poll 1.1.1.1 DoH until the quick tunnel hostname resolves so browsers do not cache NXDOMAIN."""
+        import time
+        hostname = urllib.parse.urlparse(tunnel_url).hostname
+        if not hostname:
+            return
+        doh_url = f"https://1.1.1.1/dns-query?name={urllib.parse.quote(hostname)}&type=A"
+        deadline = time.time() + max_wait_seconds
+        while time.time() < deadline:
+            try:
+                req = urllib.request.Request(doh_url, headers={"Accept": "application/dns-json"})
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    if payload.get("Answer"):
+                        time.sleep(1.5)
+                        return
+            except Exception:
+                pass
+            time.sleep(1.0)
+
+    def get_container_tunnels(self, container_id: str) -> Dict[str, str]:
+        """Return currently live {port_str: url} for a container."""
+        live: Dict[str, str] = {}
+        for (cid, port), info in list(self.http_tunnels.items()):
+            if cid != container_id:
+                continue
+            proc = info.get("process")
+            if proc and proc.returncode is None and info.get("url"):
+                live[str(port)] = info["url"]
+            else:
+                self.http_tunnels.pop((cid, port), None)
+        return live
 
     async def stop_http_tunnel(self, container_id: str, container_port: int):
         """Stop quick tunnel for a specific container port."""

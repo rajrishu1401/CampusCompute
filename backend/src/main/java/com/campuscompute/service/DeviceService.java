@@ -353,6 +353,16 @@ public class DeviceService {
                     } catch (Exception ignored) {
                     }
                 }
+                Object tunnelsObj = liveInfo.get("active_tunnels");
+                if (tunnelsObj instanceof java.util.Map<?, ?> tMap && !tMap.isEmpty()) {
+                    try {
+                        c.setServiceUrlsJson(objectMapper.writeValueAsString(tMap));
+                    } catch (Exception ignored) {
+                    }
+                } else if (c.getServiceUrlsJson() != null) {
+                    // Agent restarted or rebooted and old ephemeral quick tunnels no longer exist
+                    c.setServiceUrlsJson(null);
+                }
                 containerRepository.save(c);
             } else if (c.getStatus() == Container.ContainerStatus.RUNNING) {
                 // Container exited in Docker without a STOP_CONTAINER message
@@ -519,6 +529,7 @@ public class DeviceService {
                 container.getId(), device.getDeviceId());
             container.setStatus(Container.ContainerStatus.STOPPED);
             container.setStoppedAt(now);
+            container.setServiceUrlsJson(null);
             containerRepository.save(container);
         }
 
@@ -546,6 +557,7 @@ public class DeviceService {
                 container.getId(), device != null ? device.getDeviceId() : "unknown");
             container.setStatus(Container.ContainerStatus.STOPPED);
             container.setStoppedAt(now);
+            container.setServiceUrlsJson(null);
             containerRepository.save(container);
 
             if (device != null && (device.getUsedCpuCores() > 0 || device.getUsedRamBytes() > 0 || device.getUsedDiskBytes() > 0)) {

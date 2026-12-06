@@ -495,6 +495,9 @@ class CampusComputeAgent:
         if running_cc is not None:
             for item in running_cc:
                 cid = item['container_id']
+                live_tunnels = self.tunnel_manager.get_container_tunnels(cid)
+                if live_tunnels:
+                    item['active_tunnels'] = live_tunnels
                 if cid not in self.containers:
                     self.containers[cid] = {
                         'name': item['name'],
