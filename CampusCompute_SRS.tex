@@ -530,10 +530,11 @@ Final Score = (0.30*75) + (0.30*75) + (0.15*90) + (0.15*70) + (0.10*100)
 \begin{itemize}[noitemsep]
     \item JWT tokens expire after 24 hours
     \item Passwords must be hashed using BCrypt
-    \item WebSocket connections must use WSS (WebSocket Secure) in production
-    \item Enrollment tokens valid for 24 hours, single-use only
-    \item Containers run without privileged access
-    \item Network isolation between containers
+    \item WebSocket connections must use WSS (WebSocket Secure) in production and validate JWT ownership (including `/ws/terminal/{containerId}` and `/ws/tunnel/{containerId}/{port}`)
+    \item Enrollment tokens valid for 10 minutes, single-use only, exchanged at enrollment for a persistent per-device secret (`device\_secret`)
+    \item Login endpoint protected by sliding-window brute-force rate limiting (5 failed attempts/minute) alongside CSP, X-Frame-Options, and X-Content-Type-Options headers
+    \item Containers run without privileged access using capability drops and bounded `/tmp` tmpfs
+    \item Network isolation between containers with explicit on-demand HTTPS quick tunnels (`cloudflared`) or authenticated TCP-over-WebSocket bridging
 \end{itemize}
 
 \textbf{Interfaces to Other Applications:}
@@ -583,7 +584,7 @@ Final Score = (0.30*75) + (0.30*75) + (0.15*90) + (0.15*70) + (0.10*100)
 
 \subsection{Design Diagrams}
 
-\textit{UPES Template: 8 diagrams for Major Projects (6 standard + 2 additional). Status: 6/8 included.}
+\textit{UPES Template: 8 diagrams for Major Projects (6 standard + 2 additional). Status: 8/8 included.}
 
 \textbf{2.7.1 Use Case Diagram (Level 2)}
 
@@ -624,7 +625,12 @@ CampusCompute as single process with external entities: Student, Faculty, Admin,
 
 \textbf{2.7.6 State Diagram}
 
-\textbf{Export needed:} diagrams/2\_container\_lifecycle.drawio to ContainerLifecycle.png
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{diagrams/ContainerLifecycle.png}
+\caption{Container Lifecycle State Diagram - 8 states with transition triggers}
+\label{fig:state}
+\end{figure}
 
 Container lifecycle: 8 states - PENDING, CREATING, RUNNING, STOPPING, STOPPED, RESTARTING, FAILED, DELETED. AWS-style intermediate states ensure UI reflects actual status during transitions.
 
@@ -641,9 +647,14 @@ Complete sequence: (1) Student request, (2-3) Frontend/Controller, (4-7) Schedul
 
 \textbf{2.7.8 Deployment Diagram}
 
-\textbf{Export needed:} diagrams/6\_deployment\_architecture.drawio to DeploymentArchitecture.png
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{diagrams/DeploymentArchitecture.png}
+\caption{Deployment Architecture - Cloud/DMZ control plane, PostgreSQL database, and campus lab node network}
+\label{fig:deployment}
+\end{figure}
 
-Production infrastructure: 3 zones - DMZ (frontend/backend, WebSocket gateway, Redis, monitoring), Internal Network (PostgreSQL primary/replica, backups, NAS), Lab Network (150+ devices, Python Agent, Docker Engine across 15 labs).
+Production infrastructure: 3 zones - Control Plane / DMZ (React SPA on Vercel, Spring Boot REST \& WebSocket Gateway on Render or campus DMZ, monitoring), Database Tier (Neon Serverless PostgreSQL / internal primary-replica cluster), and Lab Network (Windows/Linux compute nodes running the CampusCompute Python Agent, Docker Engine, and on-demand \texttt{cloudflared} quick tunnels).
 
 \textbf{Cost Analysis:} On-Premise Rs. 8 lakhs (one-time) + Rs. 80k/year vs AWS Rs. 12 lakhs/year. Savings: Rs. 11.2 lakhs/year (93\%).
 
@@ -742,31 +753,30 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
 
 \textit{Components:}
 \begin{itemize}[noitemsep]
-    \item \textbf{Overview Page:} Total devices, active containers, online/offline devices, organization statistics
-    \item \textbf{Device Management:} Table with device name, status, CPU/RAM/Disk specs, container count, last seen timestamp, actions (View Details, Remove)
+    \item \textbf{Overview Page:} Total devices, active containers, online/offline devices, cluster utilization progress bars, per-node resource charts, and one-click CSV analytics export
+    \item \textbf{Device Management:} Table with device name, status, CPU/RAM/Disk specs, container count, last seen timestamp, two-step token modal, and actions (View Details, Remove)
     \item \textbf{User Management:} Table with username, role, organization, active containers, quota usage, actions (Edit, Delete, Reset Password)
-    \item \textbf{Lab Management:} List of labs with name, device count, total resources, actions (Edit, Delete)
-    \item \textbf{Enrollment Tokens:} Generate token dialog with lab selection, expiration time, view existing tokens
+    \item \textbf{Lab \& Schedule Management:} List of labs with building/room/department metadata, device-to-lab assignment, active counts, and class reservation windows consumed by the Adaptive Scheduler
+    \item \textbf{Enrollment Tokens:} Two-step modal generating a 10-minute single-use token on demand once node prerequisites finish installing
     \item \textbf{Bulk Upload:} CSV file upload for student registration with validation and error reporting
 \end{itemize}
 
 \textit{Design Requirements:}
 \begin{itemize}[noitemsep]
     \item Data tables with sorting, filtering, pagination
-    \item Charts and graphs for analytics (CPU/RAM utilization over time)
+    \item Cluster and per-device utilization progress bars for analytics
     \item Modal dialogs for forms
     \item Confirmation dialogs for destructive actions
-    \item Export functionality (CSV, PDF) for reports
+    \item One-click CSV export functionality for cluster reports
 \end{itemize}
 
 \textbf{3.1.3 Agent Installer Interface}
 
 \textit{Components:}
 \begin{itemize}[noitemsep]
-    \item \textbf{Welcome Screen:} Project logo, description, "Next" button
-    \item \textbf{Enrollment Token Input:} Text field with validation
+    \item \textbf{Two-Step Setup Wizard:} Installs prerequisites (Docker Desktop / Python dependencies / Windows Task \& service) first, then prompts for a fresh 10-minute enrollment token only when the node is ready
     \item \textbf{Installation Progress:} Progress bar (0-100\%), current step description, detailed log output
-    \item \textbf{Completion Screen:} Success message, "Finish" button, option to view logs
+    \item \textbf{Headless Agent Service \& OTA Updater:} Runs as a background Windows Service (\texttt{CampusComputeAgent}) with self-updating ZIP bundles triggered via \texttt{UPDATE\_AGENT} or GitHub Releases
 \end{itemize}
 
 \textit{Design Requirements:}
@@ -785,25 +795,27 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
 
 \textit{REST API Endpoints:}
 \begin{verbatim}
-POST   /api/auth/login           - User authentication
-POST   /api/auth/logout          - Logout
-GET    /api/containers           - List user containers
-POST   /api/containers           - Create container
-DELETE /api/containers/{id}      - Delete container
-POST   /api/containers/{id}/stop - Stop container
-POST   /api/containers/{id}/restart - Restart container
-GET    /api/devices              - List devices (admin)
-GET    /api/users                - List users (admin)
-POST   /api/users                - Create user
-POST   /api/labs                 - Create lab
-GET    /api/enrollment-tokens    - List tokens
-POST   /api/enrollment-tokens/generate - Generate token
+POST   /api/auth/login                  - User authentication (rate-limited)
+GET    /api/containers                  - List user containers
+POST   /api/containers                  - Create container (ports, env, cmd)
+DELETE /api/containers/{id}             - Delete container
+POST   /api/containers/{id}/stop        - Stop container
+POST   /api/containers/{id}/restart     - Restart container
+POST   /api/containers/{id}/expose/{port} - Open Cloudflare Quick Tunnel URL
+DELETE /api/containers/{id}/expose/{port} - Close public Quick Tunnel
+GET    /api/admin/labs                  - List organization labs
+POST   /api/admin/labs                  - Create lab
+PUT    /api/admin/labs/{id}/devices/{deviceId} - Assign compute node to lab
+GET    /api/admin/reservations          - List class schedule reservations
+POST   /api/admin/reservations          - Add class reservation window
+POST   /api/organizations/devices/token - Generate 10-min enrollment token
 \end{verbatim}
 
 \textit{WebSocket Endpoints:}
 \begin{verbatim}
-/ws/terminal/{containerId}  - Terminal session
-/ws/status                  - Real-time status updates
+/ws/terminal/{containerId}?token=<jwt>      - Authenticated interactive shell
+/ws/tunnel/{containerId}/{port}?token=<jwt> - Raw TCP-over-WebSocket bridge
+/ws/agent                                   - Bidirectional compute agent channel
 \end{verbatim}
 
 \textit{Data Format:} JSON
@@ -823,22 +835,27 @@ ws://backend:8081/ws/agent?enrollmentToken=xxx&deviceId=yyy
 
 \textit{Message Types (Backend to Agent):}
 \begin{verbatim}
-CREATE_CONTAINER    - Create new container
+CREATE_CONTAINER    - Create new container (resources, ports, env, cmd)
 STOP_CONTAINER      - Stop running container
 RESTART_CONTAINER   - Restart container
 DELETE_CONTAINER    - Remove container
-PING                - Heartbeat check
+EXPOSE_PORT         - Start cloudflared Quick Tunnel for container port
+CLOSE_PORT          - Stop cloudflared Quick Tunnel
+TUNNEL_OPEN/DATA/CLOSE - Raw TCP-over-WebSocket forwarding frames
+UPDATE_AGENT        - Trigger signed OTA self-update
+STOP_AGENT          - Graceful uninstall / cleanup when device removed
 \end{verbatim}
 
 \textit{Message Types (Agent to Backend):}
 \begin{verbatim}
-HEARTBEAT           - Keep-alive signal
-CONTAINER_CREATED   - Container successfully created
+HEARTBEAT           - Keep-alive + live telemetry + running container sync
+CONTAINER_CREATED   - Container successfully created (with mapped ports)
 CONTAINER_STOPPED   - Container stopped
 CONTAINER_RESTARTED - Container restarted
 CONTAINER_DELETED   - Container deleted
 CONTAINER_FAILED    - Operation failed
-METRICS             - System resource metrics
+PORT_EXPOSED        - Resolved public trycloudflare.com URL
+TUNNEL_OPENED/DATA/CLOSED - Forwarded TCP stream frames
 \end{verbatim}
 
 \textit{Message Format:}
@@ -1232,8 +1249,9 @@ Signature: HMACSHA256(base64(header)+"."+base64(payload), secret)
 \begin{itemize}[noitemsep]
     \item \textbf{Input Validation:} Bean Validation (JSR-380) on all API inputs
     \item \textbf{JWT Verification:} Signature and expiration checks on every request
-    \item \textbf{Enrollment Token Verification:} Check expiration, organization, used status
-    \item \textbf{Device Heartbeat:} Mark devices OFFLINE if heartbeat missing for 60 seconds
+    \item \textbf{Enrollment Token Verification:} Check 10-minute expiration, organization, single-use status, then exchange for persistent per-device `device\_secret`
+    \item \textbf{Device Heartbeat:} Mark devices OFFLINE if heartbeat missing for 90 seconds, reconciling running container state via live `docker ps` sync on reconnect
+    \item \textbf{Terminal Keepalive:} Backend WebSocket ping frames every 30 seconds prevent idle timeout disconnects on `/ws/terminal/{containerId}`
     \item \textbf{Container State Validation:} State machine prevents invalid transitions
 \end{itemize}
 
@@ -1243,7 +1261,7 @@ Signature: HMACSHA256(base64(header)+"."+base64(payload), secret)
 
 The system is designed for easy adaptation to different environments:
 \begin{itemize}[noitemsep]
-    \item Configuration externalized in application.properties and config.yaml
+    \item Configuration externalized in application.yml and config.yaml
     \item Support for multiple organizations without code changes
     \item Docker image selection configurable per organization
     \item Quota policies adjustable via admin interface
@@ -1542,47 +1560,30 @@ Safety margin (80%): 200 * 0.8 = 160 containers
 \section*{APPENDIX C: ISSUES LIST}
 \addcontentsline{toc}{section}{Appendix C: Issues List}
 
-\textbf{Open Issues (as of October 2026):}
+\textbf{Open Issues:}
 
 \begin{enumerate}
-    \item \textbf{Issue \#1: Terminal Disconnection}
+    \item \textbf{Issue \#1: First-Time Docker Setup on Fresh Windows Host May Require Reboot}
     \begin{itemize}[noitemsep]
-        \item \textit{Description:} WebSocket terminal disconnects after 30 minutes of inactivity
-        \item \textit{Priority:} Medium
-        \item \textit{Status:} Under investigation
-        \item \textit{Proposed Solution:} Implement keepalive pings every 60 seconds
-    \end{itemize}
-    
-    \item \textbf{Issue \#2: Docker Installation Requires Restart}
-    \begin{itemize}[noitemsep]
-        \item \textit{Description:} Agent installer requires system restart after Docker installation
+        \item \textit{Description:} Enabling WSL2/Hyper-V virtualization on a fresh Windows host requires one reboot before Docker Desktop can start
         \item \textit{Priority:} Low
-        \item \textit{Status:} By design (Docker requirement)
-        \item \textit{Resolution:} Document in user guide, notify user during installation
+        \item \textit{Status:} By design (OS virtualization requirement); subsequent reboots auto-recover via Windows Scheduled Task
     \end{itemize}
     
-    \item \textbf{Issue \#3: Multi-Device Testing Incomplete}
+    \item \textbf{Issue \#2: Linux Shell Installer Not Yet Packaged}
     \begin{itemize}[noitemsep]
-        \item \textit{Description:} System tested on single device, needs validation with 10-20 devices
-        \item \textit{Priority:} High
-        \item \textit{Status:} Planned for next phase
-        \item \textit{Timeline:} 2-3 weeks
-    \end{itemize}
-    
-    \item \textbf{Issue \#4: Linux Agent Installer Not Available}
-    \begin{itemize}[noitemsep]
-        \item \textit{Description:} Automated installer only for Windows, Linux requires manual setup
+        \item \textit{Description:} GUI installer packages Windows EXE; Linux hosts run directly via Python source and systemd service
         \item \textit{Priority:} Medium
         \item \textit{Status:} Future enhancement
-        \item \textit{Proposed Solution:} Create shell script installer for Linux
+        \item \textit{Proposed Solution:} Package standalone \texttt{.deb}/shell bootstrap script for Ubuntu/Debian lab hosts
     \end{itemize}
     
-    \item \textbf{Issue \#5: GPU Support Missing}
+    \item \textbf{Issue \#3: GPU Passthrough Support Missing}
     \begin{itemize}[noitemsep]
-        \item \textit{Description:} Containers cannot access GPU for ML/AI workloads
+        \item \textit{Description:} Containers cannot currently request NVIDIA CUDA GPUs for deep-learning workloads
         \item \textit{Priority:} Low (enhancement)
         \item \textit{Status:} Future roadmap
-        \item \textit{Requirements:} Docker with NVIDIA GPU support, CUDA toolkit
+        \item \textit{Requirements:} Docker Engine with NVIDIA Container Toolkit
     \end{itemize}
 \end{enumerate}
 
@@ -1602,6 +1603,16 @@ Safety margin (80%): 200 * 0.8 = 160 containers
     \item \textbf{Issue \#R3: Container Stop Shows Error on First Click (Resolved Oct 5, 2026)}
     \begin{itemize}[noitemsep]
         \item \textit{Solution:} Implemented AWS-style intermediate states with delayed refresh
+    \end{itemize}
+
+    \item \textbf{Issue \#R4: WebSocket Terminal Disconnect \& Authentication Hardening (Resolved)}
+    \begin{itemize}[noitemsep]
+        \item \textit{Solution:} Added JWT validation + container ownership checks and 30-second WebSocket ping keepalives in \texttt{TerminalWebSocketHandler}
+    \end{itemize}
+
+    \item \textbf{Issue \#R5: Multi-Device Validation Across Heterogeneous Campus Hosts (Resolved)}
+    \begin{itemize}[noitemsep]
+        \item \textit{Solution:} Verified simultaneous enrollment, live telemetry sync, OTA updates, and HTTPS/TCP container tunneling across multiple physical laptops (\texttt{LAPTOP-IQ7I38PQ}, \texttt{TSK}, \texttt{DESKTOP-VAQKV4S})
     \end{itemize}
 \end{enumerate}
 

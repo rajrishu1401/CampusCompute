@@ -1,5 +1,7 @@
 package com.campuscompute.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -16,6 +18,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Lab {
 
     @Id
@@ -27,6 +30,7 @@ public class Lab {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id")
+    @JsonIgnore
     private Organization organization;
 
     @Column(length = 100)
@@ -47,10 +51,12 @@ public class Lab {
     @Column(name = "is_active")
     private Boolean isActive = true;
 
-    @OneToMany(mappedBy = "lab", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "lab")
+    @JsonIgnore
     private List<Device> devices;
 
-    @OneToMany(mappedBy = "lab", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "lab", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonIgnore
     private List<Reservation> reservations;
 
     @Column(name = "created_at", nullable = false, updatable = false)

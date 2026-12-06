@@ -185,4 +185,11 @@ public class ReservationService {
     public List<Reservation> getReservationsBetween(LocalDateTime start, LocalDateTime end) {
         return reservationRepository.findReservationsBetween(start, end);
     }
+
+    /**
+     * Get all reservations belonging to labs within an organization
+     */
+    public List<Reservation> getReservationsByOrganization(Long organizationId) {
+        return reservationRepository.findByLabOrganizationIdOrderByStartTimeAsc(organizationId);
+    }
 }

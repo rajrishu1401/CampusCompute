@@ -16,7 +16,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * REST controller for authentication endpoints
@@ -29,6 +33,10 @@ public class AuthController {
 
     private final UserService userService;
     private final JwtUtil jwtUtil;
+
+    private static final int MAX_LOGIN_ATTEMPTS_PER_MIN = 5;
+    private static final long RATE_LIMIT_WINDOW_MS = 60_000L;
+    private final Map<String, Deque<Long>> failedLoginAttempts = new ConcurrentHashMap<>();
 
     /**
      * POST /api/auth/register
@@ -77,8 +85,18 @@ public class AuthController {
      * Authenticate user and return JWT token
      */
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<ApiResponse<LoginResponse>> login(
+        @Valid @RequestBody LoginRequest request,
+        HttpServletRequest httpRequest
+    ) {
         log.info("Login request for username: {}", request.getUsername());
+
+        String rateKey = extractClientIp(httpRequest) + ":" + request.getUsername().toLowerCase();
+        if (isRateLimited(rateKey)) {
+            log.warn("Rate limit exceeded on /api/auth/login for {}", rateKey);
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(ApiResponse.error("Too many failed login attempts. Please wait a minute and try again."));
+        }
         
         Optional<User> userOpt = userService.authenticateUser(
             request.getUsername(), 
@@ -86,9 +104,12 @@ public class AuthController {
         );
         
         if (userOpt.isEmpty()) {
+            recordFailedAttempt(rateKey);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ApiResponse.error("Invalid username or password"));
         }
+
+        failedLoginAttempts.remove(rateKey);
         
         User user = userOpt.get();
         
@@ -124,6 +145,40 @@ public class AuthController {
         );
         
         return ResponseEntity.ok(ApiResponse.success("Login successful", response));
+    }
+
+    private boolean isRateLimited(String key) {
+        Deque<Long> timestamps = failedLoginAttempts.get(key);
+        if (timestamps == null) {
+            return false;
+        }
+        long cutoff = System.currentTimeMillis() - RATE_LIMIT_WINDOW_MS;
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst() < cutoff) {
+                timestamps.pollFirst();
+            }
+            return timestamps.size() >= MAX_LOGIN_ATTEMPTS_PER_MIN;
+        }
+    }
+
+    private void recordFailedAttempt(String key) {
+        Deque<Long> timestamps = failedLoginAttempts.computeIfAbsent(key, k -> new ArrayDeque<>());
+        long now = System.currentTimeMillis();
+        long cutoff = now - RATE_LIMIT_WINDOW_MS;
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst() < cutoff) {
+                timestamps.pollFirst();
+            }
+            timestamps.addLast(now);
+        }
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 
     /**

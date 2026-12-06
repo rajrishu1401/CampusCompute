@@ -685,20 +685,58 @@ public class ContainerService {
     }
 
     /**
+     * Scheduled check every 5 minutes to automatically stop expired containers and release resources.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(fixedRate = 300000)
+    public void scheduledContainerExpirationCheck() {
+        handleExpiredContainers();
+    }
+
+    /**
      * Find and handle expired containers
      */
     public List<Container> handleExpiredContainers() {
         LocalDateTime now = LocalDateTime.now();
         List<Container> expired = containerRepository.findExpiredContainers(now);
-        
-        log.info("Found {} expired containers", expired.size());
-        
-        for (Container container : expired) {
-            log.info("Stopping expired container: {}", container.getId());
-            stopContainer(container.getId());
+
+        if (!expired.isEmpty()) {
+            log.info("Found {} expired container(s) to stop", expired.size());
         }
-        
+
+        for (Container container : expired) {
+            try {
+                log.info("Stopping expired container: {}", container.getId());
+                stopContainer(container.getId());
+            } catch (Exception e) {
+                log.warn("Could not stop expired container {}: {}", container.getId(), e.getMessage());
+            }
+        }
+
         return expired;
+    }
+
+    /**
+     * Shared ownership / organization-admin access check for REST & WebSocket handlers.
+     */
+    public boolean hasAccess(Container container, Long userId, String role, Long organizationId) {
+        if (container == null) {
+            return false;
+        }
+        if ("ROOT".equalsIgnoreCase(role) || "ADMIN".equalsIgnoreCase(role)) {
+            return true;
+        }
+        if (userId != null && container.getUser() != null && userId.equals(container.getUser().getId())) {
+            return true;
+        }
+        if ("ORG_ADMIN".equalsIgnoreCase(role) && organizationId != null) {
+            if (container.getUser() != null && container.getUser().getOrganization() != null) {
+                return organizationId.equals(container.getUser().getOrganization().getId());
+            }
+            if (container.getDevice() != null && container.getDevice().getOrganization() != null) {
+                return organizationId.equals(container.getDevice().getOrganization().getId());
+            }
+        }
+        return false;
     }
 
     /**

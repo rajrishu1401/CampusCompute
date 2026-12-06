@@ -1,23 +1,33 @@
 package com.campuscompute.websocket;
 
 import com.campuscompute.entity.Container;
+import com.campuscompute.security.JwtUtil;
 import com.campuscompute.service.ContainerService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Handles WebSocket connections for container terminal access
- * Provides interactive shell access to running containers
+ * Handles WebSocket connections for container terminal access.
+ * Verifies JWT + container ownership and sends 30s keepalive pings.
  */
 @Component
 @Slf4j
@@ -28,6 +38,30 @@ public class TerminalWebSocketHandler extends TextWebSocketHandler {
     private final WebSocketSessionManager sessionManager;
     private final AgentWebSocketHandler agentWebSocketHandler;
     private final ObjectMapper objectMapper;
+    private final JwtUtil jwtUtil;
+
+    private final ScheduledExecutorService keepaliveExecutor = Executors.newSingleThreadScheduledExecutor();
+
+    @PostConstruct
+    public void startKeepalive() {
+        keepaliveExecutor.scheduleAtFixedRate(() -> {
+            for (WebSocketSession s : terminalSessions.values()) {
+                if (s != null && s.isOpen()) {
+                    try {
+                        synchronized (s) {
+                            s.sendMessage(new PingMessage(ByteBuffer.wrap("ping".getBytes(StandardCharsets.UTF_8))));
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }, 30, 30, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    public void stopKeepalive() {
+        keepaliveExecutor.shutdownNow();
+    }
     
     // Map: terminal session ID -> WebSocketSession
     private final Map<String, WebSocketSession> terminalSessions = new ConcurrentHashMap<>();
@@ -58,13 +92,31 @@ public class TerminalWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         
-        // Verify container exists and is running
-        Container container = containerService.getContainerById(containerId)
+        // Verify container exists, user owns/manages it, and container is running
+        String query = session.getUri() != null ? session.getUri().getQuery() : "";
+        String token = extractQueryParam(query, "token");
+        if (token == null || token.isBlank() || !jwtUtil.validateToken(token)) {
+            log.warn("Rejected unauthenticated terminal attempt for container {}", containerId);
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Valid JWT token required"));
+            return;
+        }
+
+        Long userId = jwtUtil.extractUserId(token);
+        String role = jwtUtil.extractRole(token);
+        Long orgId = jwtUtil.extractOrganizationId(token);
+
+        Container container = containerService.getContainerByIdWithRelationships(containerId)
             .orElse(null);
         
         if (container == null) {
             log.error("Container not found: {}", containerId);
             session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Container not found"));
+            return;
+        }
+
+        if (!containerService.hasAccess(container, userId, role, orgId)) {
+            log.warn("Access denied for user {} on terminal for container {}", userId, containerId);
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Access denied"));
             return;
         }
         
@@ -73,8 +125,6 @@ public class TerminalWebSocketHandler extends TextWebSocketHandler {
             session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Container not running"));
             return;
         }
-        
-        // TODO: Verify user owns container (get userId from JWT in query params or headers)
         
         // Store mapping
         terminalToContainerMap.put(session.getId(), containerId);
@@ -218,7 +268,9 @@ public class TerminalWebSocketHandler extends TextWebSocketHandler {
         
         if (session != null && session.isOpen()) {
             try {
-                session.sendMessage(new TextMessage(output));
+                synchronized (session) {
+                    session.sendMessage(new TextMessage(output));
+                }
                 log.trace("Sent {} bytes to terminal session {}", output.length(), terminalSessionId);
             } catch (IOException e) {
                 log.error("Failed to send terminal output to session {}: {}", terminalSessionId, e.getMessage());
@@ -235,5 +287,18 @@ public class TerminalWebSocketHandler extends TextWebSocketHandler {
     public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
         log.error("Terminal WebSocket error for session {}: {}", session.getId(), exception.getMessage());
         session.close(CloseStatus.SERVER_ERROR);
+    }
+
+    private String extractQueryParam(String query, String key) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        for (String pair : query.split("&")) {
+            int idx = pair.indexOf('=');
+            if (idx > 0 && pair.substring(0, idx).equals(key)) {
+                return URLDecoder.decode(pair.substring(idx + 1), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
     }
 }

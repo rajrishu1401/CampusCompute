@@ -25,6 +25,7 @@ import {
   Computer,
   People,
   CloudQueue,
+  MeetingRoom,
   Logout,
   AccountCircle,
 } from '@mui/icons-material';
@@ -60,6 +61,7 @@ function AdminLayout({ children }) {
   const menuItems = [
     { text: 'Dashboard', icon: <Dashboard />, path: '/admin' },
     { text: 'Devices', icon: <Computer />, path: '/admin/devices' },
+    { text: 'Labs & Schedules', icon: <MeetingRoom />, path: '/admin/labs' },
     { text: 'Students', icon: <People />, path: '/admin/students' },
     { text: 'Containers', icon: <CloudQueue />, path: '/admin/containers' },
   ];

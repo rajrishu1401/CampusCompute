@@ -27,6 +27,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findByLabId(Long labId);
 
     /**
+     * Find reservations by organization (via lab)
+     */
+    List<Reservation> findByLabOrganizationIdOrderByStartTimeAsc(Long organizationId);
+
+    /**
      * Find upcoming reservations for a lab by ID
      */
     @Query("SELECT r FROM Reservation r WHERE " +

@@ -1,5 +1,7 @@
 package com.campuscompute.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -17,6 +19,7 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Device {
 
     @Id
@@ -31,10 +34,12 @@ public class Device {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id")
+    @JsonIgnore
     private Organization organization;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lab_id")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "devices", "reservations", "organization"})
     private Lab lab;
 
     @Column(nullable = false, length = 50)
@@ -88,6 +93,7 @@ public class Device {
     @Column
     private String dockerVersion;
 
+    @JsonIgnore
     @Column(length = 128)
     private String deviceSecret; // Per-device secret issued after one-time enrollment token exchange
 

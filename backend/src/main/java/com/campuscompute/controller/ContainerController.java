@@ -92,7 +92,7 @@ public class ContainerController {
         return containerService.getContainerById(id)
             .map(container -> {
                 // Check ownership or org admin permission
-                if (!hasPermission(container, userId, role, organizationId)) {
+                if (!containerService.hasAccess(container, userId, role, organizationId)) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .<ApiResponse<Container>>body(ApiResponse.error("Access denied"));
                 }
@@ -120,7 +120,7 @@ public class ContainerController {
                 .orElseThrow(() -> new IllegalArgumentException("Container not found"));
             
             // Check ownership or org admin permission
-            if (!hasPermission(container, userId, role, organizationId)) {
+            if (!containerService.hasAccess(container, userId, role, organizationId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("Access denied"));
             }
@@ -157,7 +157,7 @@ public class ContainerController {
                 .orElseThrow(() -> new IllegalArgumentException("Container not found"));
             
             // Check ownership or org admin permission
-            if (!hasPermission(container, userId, role, organizationId)) {
+            if (!containerService.hasAccess(container, userId, role, organizationId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("Access denied"));
             }
@@ -193,7 +193,7 @@ public class ContainerController {
                 .orElseThrow(() -> new IllegalArgumentException("Container not found"));
             
             // Check ownership or org admin permission
-            if (!hasPermission(container, userId, role, organizationId)) {
+            if (!containerService.hasAccess(container, userId, role, organizationId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("Access denied"));
             }
@@ -208,27 +208,6 @@ public class ContainerController {
             return ResponseEntity.badRequest()
                 .body(ApiResponse.error(e.getMessage()));
         }
-    }
-
-    /**
-     * Check if user has permission to manage container (owner or organization admin)
-     */
-    private boolean hasPermission(Container container, Long userId, String role, Long organizationId) {
-        if ("ROOT".equalsIgnoreCase(role) || "ADMIN".equalsIgnoreCase(role)) {
-            return true;
-        }
-        if (container.getUser() != null && container.getUser().getId().equals(userId)) {
-            return true;
-        }
-        if ("ORG_ADMIN".equalsIgnoreCase(role) && organizationId != null) {
-            if (container.getUser() != null && container.getUser().getOrganization() != null) {
-                return organizationId.equals(container.getUser().getOrganization().getId());
-            }
-            if (container.getDevice() != null && container.getDevice().getOrganization() != null) {
-                return organizationId.equals(container.getDevice().getOrganization().getId());
-            }
-        }
-        return false;
     }
 
     /**
@@ -265,7 +244,7 @@ public class ContainerController {
         try {
             Container container = containerService.getContainerByIdWithRelationships(id)
                 .orElseThrow(() -> new IllegalArgumentException("Container not found"));
-            if (!hasPermission(container, userId, role, organizationId)) {
+            if (!containerService.hasAccess(container, userId, role, organizationId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Access denied"));
             }
 
@@ -297,7 +276,7 @@ public class ContainerController {
         try {
             Container container = containerService.getContainerByIdWithRelationships(id)
                 .orElseThrow(() -> new IllegalArgumentException("Container not found"));
-            if (!hasPermission(container, userId, role, organizationId)) {
+            if (!containerService.hasAccess(container, userId, role, organizationId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Access denied"));
             }
 

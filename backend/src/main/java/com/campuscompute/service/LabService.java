@@ -1,8 +1,12 @@
 package com.campuscompute.service;
 
+import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Lab;
+import com.campuscompute.entity.Organization;
 import com.campuscompute.exception.ResourceNotFoundException;
+import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.LabRepository;
+import com.campuscompute.repository.OrganizationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,20 +23,47 @@ import java.util.List;
 public class LabService {
 
     private final LabRepository labRepository;
+    private final OrganizationRepository organizationRepository;
+    private final DeviceRepository deviceRepository;
 
     /**
      * Create a new lab
      */
     @Transactional
     public Lab createLab(Lab lab) {
-        // Check if lab with same name exists
-        if (labRepository.findByName(lab.getName()).isPresent()) {
+        return createLabForOrganization(lab, null);
+    }
+
+    /**
+     * Create a new lab scoped to an organization when provided
+     */
+    @Transactional
+    public Lab createLabForOrganization(Lab lab, Long organizationId) {
+        if (organizationId != null) {
+            if (labRepository.findByNameAndOrganizationId(lab.getName(), organizationId).isPresent()) {
+                throw new IllegalArgumentException("Lab with name '" + lab.getName() + "' already exists in this organization");
+            }
+            Organization org = organizationRepository.findById(organizationId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", organizationId));
+            lab.setOrganization(org);
+        } else if (labRepository.findByName(lab.getName()).isPresent()) {
             throw new IllegalArgumentException("Lab with name '" + lab.getName() + "' already exists");
         }
 
+        if (lab.getIsActive() == null) {
+            lab.setIsActive(true);
+        }
+
         Lab createdLab = labRepository.save(lab);
-        log.info("Created new lab: {} (ID: {})", createdLab.getName(), createdLab.getId());
+        log.info("Created new lab: {} (ID: {}, org: {})", createdLab.getName(), createdLab.getId(), organizationId);
         return createdLab;
+    }
+
+    /**
+     * Get all labs belonging to an organization
+     */
+    public List<Lab> getLabsByOrganization(Long organizationId) {
+        return labRepository.findByOrganizationId(organizationId);
     }
 
     /**
@@ -112,8 +143,42 @@ public class LabService {
                 "Cannot delete lab with active devices. Please disable or remove devices first.");
         }
 
+        // Detach assigned devices instead of cascade-deleting them
+        List<Device> assignedDevices = deviceRepository.findByLabId(id);
+        for (Device device : assignedDevices) {
+            device.setLab(null);
+            device.setLabName("Unassigned");
+            deviceRepository.save(device);
+        }
+
         labRepository.delete(lab);
         log.info("Deleted lab: {} (ID: {})", lab.getName(), id);
+    }
+
+    /**
+     * Assign a device to a lab
+     */
+    @Transactional
+    public Device assignDeviceToLab(Long labId, Long deviceId, Long organizationId) {
+        Lab lab = getLabById(labId);
+        Device device = deviceRepository.findById(deviceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device", "id", deviceId));
+
+        if (organizationId != null) {
+            if (lab.getOrganization() != null && !organizationId.equals(lab.getOrganization().getId())) {
+                throw new IllegalArgumentException("Lab does not belong to your organization");
+            }
+            if (device.getOrganization() != null && !organizationId.equals(device.getOrganization().getId())) {
+                throw new IllegalArgumentException("Device does not belong to your organization");
+            }
+        }
+
+        device.setLab(lab);
+        device.setLabName(lab.getName());
+        Device saved = deviceRepository.save(device);
+        log.info("Assigned device {} (ID: {}) to lab {} (ID: {})",
+                device.getHostname(), deviceId, lab.getName(), labId);
+        return saved;
     }
 
     /**

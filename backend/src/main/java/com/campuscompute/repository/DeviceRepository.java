@@ -48,6 +48,11 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     List<Device> findByLabName(String labName);
 
     /**
+     * Find devices by lab ID
+     */
+    List<Device> findByLabId(Long labId);
+
+    /**
      * Find enabled devices in a specific lab
      */
     List<Device> findByLabNameAndEnabledTrue(String labName);

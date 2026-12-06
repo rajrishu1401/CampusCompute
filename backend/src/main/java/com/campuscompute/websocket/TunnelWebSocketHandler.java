@@ -98,7 +98,7 @@ public class TunnelWebSocketHandler extends AbstractWebSocketHandler {
             return;
         }
 
-        if (!hasPermission(container, userId, role, orgId)) {
+        if (!containerService.hasAccess(container, userId, role, orgId)) {
             session.close(CloseStatus.POLICY_VIOLATION.withReason("Access denied for container"));
             return;
         }
@@ -214,21 +214,6 @@ public class TunnelWebSocketHandler extends AbstractWebSocketHandler {
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    private boolean hasPermission(Container container, Long userId, String role, Long orgId) {
-        if ("ROOT".equalsIgnoreCase(role) || "ADMIN".equalsIgnoreCase(role)) {
-            return true;
-        }
-        if (container.getUser() != null && container.getUser().getId().equals(userId)) {
-            return true;
-        }
-        if ("ORG_ADMIN".equalsIgnoreCase(role) && orgId != null) {
-            if (container.getUser() != null && container.getUser().getOrganization() != null) {
-                return orgId.equals(container.getUser().getOrganization().getId());
-            }
-        }
-        return false;
     }
 
     private String extractQueryParam(String query, String key) {

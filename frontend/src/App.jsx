@@ -11,6 +11,7 @@ import FirstTimeSetup from './pages/FirstTimeSetup';
 // Admin Pages
 import AdminDashboard from './pages/admin/Dashboard';
 import AdminDevices from './pages/admin/Devices';
+import AdminLabs from './pages/admin/Labs';
 import AdminStudents from './pages/admin/Students';
 import AdminContainers from './pages/admin/Containers';
 
@@ -76,6 +77,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['ORG_ADMIN', 'ROOT']}>
                 <AdminDevices />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/labs"
+            element={
+              <ProtectedRoute allowedRoles={['ORG_ADMIN', 'ROOT']}>
+                <AdminLabs />
               </ProtectedRoute>
             }
           />

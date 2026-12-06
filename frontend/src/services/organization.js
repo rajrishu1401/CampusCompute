@@ -66,4 +66,48 @@ export const organizationService = {
     const response = await api.delete(`/organizations/containers/${containerId}`);
     return response.data;
   },
+
+  // Labs management
+  getLabs: async () => {
+    const response = await api.get('/admin/labs');
+    return response.data;
+  },
+
+  createLab: async (labData) => {
+    const response = await api.post('/admin/labs', labData);
+    return response.data;
+  },
+
+  deleteLab: async (labId) => {
+    const response = await api.delete(`/admin/labs/${labId}`);
+    return response.data;
+  },
+
+  toggleLabActive: async (labId, active) => {
+    const action = active ? 'enable' : 'disable';
+    const response = await api.patch(`/admin/labs/${labId}/${action}`);
+    return response.data;
+  },
+
+  assignDeviceToLab: async (labId, deviceId) => {
+    const response = await api.put(`/admin/labs/${labId}/devices/${deviceId}`);
+    return response.data;
+  },
+
+  // Class reservations management
+  getReservations: async (labId) => {
+    const params = labId ? { labId } : {};
+    const response = await api.get('/admin/reservations', { params });
+    return response.data;
+  },
+
+  createReservation: async (reservationData) => {
+    const response = await api.post('/admin/reservations', reservationData);
+    return response.data;
+  },
+
+  deleteReservation: async (reservationId) => {
+    const response = await api.delete(`/admin/reservations/${reservationId}`);
+    return response.data;
+  },
 };

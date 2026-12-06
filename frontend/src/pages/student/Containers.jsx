@@ -30,6 +30,61 @@ import { containerService } from '../../services/container';
 import { API_ORIGIN } from '../../services/api';
 import { buildTcpBridgeScript } from '../../utils/tunnelClient';
 
+const GB_BYTES = 1024 * 1024 * 1024;
+
+const CONTAINER_PRESETS = [
+  {
+    label: 'Ubuntu Shell',
+    image: 'ubuntu:latest',
+    cpuCores: 1,
+    ramGb: 1,
+    diskGb: 10,
+    portsText: '',
+    command: '',
+    envText: '',
+  },
+  {
+    label: 'Nginx Web',
+    image: 'nginx:alpine',
+    cpuCores: 1,
+    ramGb: 1,
+    diskGb: 10,
+    portsText: '80',
+    command: '',
+    envText: '',
+  },
+  {
+    label: 'Python HTTP',
+    image: 'python:3.11-slim',
+    cpuCores: 1,
+    ramGb: 2,
+    diskGb: 15,
+    portsText: '8000',
+    command: 'python -m http.server 8000',
+    envText: '',
+  },
+  {
+    label: 'PostgreSQL DB',
+    image: 'postgres:16-alpine',
+    cpuCores: 2,
+    ramGb: 2,
+    diskGb: 20,
+    portsText: '5432',
+    command: '',
+    envText: 'POSTGRES_PASSWORD=campuspass\nPOSTGRES_DB=appdb',
+  },
+  {
+    label: 'Node.js App',
+    image: 'node:20-alpine',
+    cpuCores: 2,
+    ramGb: 2,
+    diskGb: 15,
+    portsText: '3000',
+    command: 'node -e "require(\'http\').createServer((q,s)=>s.end(\'Hello CampusCompute\')).listen(3000)"',
+    envText: 'NODE_ENV=development',
+  },
+];
+
 function Containers() {
   const navigate = useNavigate();
   const [containers, setContainers] = useState([]);
@@ -483,40 +538,82 @@ function Containers() {
       <Dialog open={createDialog} onClose={() => setCreateDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Create New Container</DialogTitle>
         <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
+          <Box sx={{ mt: 1, mb: 2 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+              Quick Workload Presets (click to populate):
+            </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+              {CONTAINER_PRESETS.map((preset) => (
+                <Chip
+                  key={preset.label}
+                  label={preset.label}
+                  clickable
+                  size="small"
+                  color={newContainer.image === preset.image ? 'primary' : 'default'}
+                  variant={newContainer.image === preset.image ? 'filled' : 'outlined'}
+                  onClick={() =>
+                    setNewContainer((prev) => ({
+                      ...prev,
+                      image: preset.image,
+                      cpuCores: preset.cpuCores,
+                      ramBytes: preset.ramGb * GB_BYTES,
+                      diskBytes: preset.diskGb * GB_BYTES,
+                      portsText: preset.portsText,
+                      command: preset.command,
+                      envText: preset.envText,
+                    }))
+                  }
+                />
+              ))}
+            </Box>
+          </Box>
+          <Grid container spacing={2}>
             <Grid item xs={12}>
               <TextField
                 fullWidth
                 label="Image Name"
                 value={newContainer.image}
                 onChange={(e) => setNewContainer({ ...newContainer, image: e.target.value })}
-                helperText="e.g., ubuntu:latest, python:3.9, node:16"
+                helperText="e.g., ubuntu:latest, python:3.11-slim, nginx:alpine"
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid item xs={12} sm={4}>
               <TextField
                 fullWidth
                 type="number"
                 label="CPU Cores"
                 value={newContainer.cpuCores}
                 onChange={(e) => {
-                  const cores = parseInt(e.target.value);
+                  const cores = Math.max(1, Math.min(8, parseInt(e.target.value, 10) || 1));
                   setNewContainer({ ...newContainer, cpuCores: cores });
                 }}
-                inputProps={{ min: 1, max: 4 }}
+                inputProps={{ min: 1, max: 8 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid item xs={12} sm={4}>
               <TextField
                 fullWidth
                 type="number"
                 label="RAM (GB)"
-                value={newContainer.ramBytes / (1024 * 1024 * 1024)}
+                value={Math.round(newContainer.ramBytes / GB_BYTES)}
                 onChange={(e) => {
-                  const gb = parseInt(e.target.value);
-                  setNewContainer({ ...newContainer, ramBytes: gb * 1024 * 1024 * 1024 });
+                  const gb = Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 1));
+                  setNewContainer({ ...newContainer, ramBytes: gb * GB_BYTES });
                 }}
-                inputProps={{ min: 1, max: 8 }}
+                inputProps={{ min: 1, max: 16 }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <TextField
+                fullWidth
+                type="number"
+                label="Disk Size (GB)"
+                value={Math.round((newContainer.diskBytes || 10 * GB_BYTES) / GB_BYTES)}
+                onChange={(e) => {
+                  const gb = Math.max(10, Math.min(100, parseInt(e.target.value, 10) || 10));
+                  setNewContainer({ ...newContainer, diskBytes: gb * GB_BYTES });
+                }}
+                inputProps={{ min: 10, max: 100 }}
               />
             </Grid>
             <Grid item xs={12}>
