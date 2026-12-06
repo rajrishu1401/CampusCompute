@@ -93,6 +93,7 @@ public class User {
 
     public enum UserType {
         STUDENT,
+        FACULTY,
         ORG_ADMIN
     }
 }

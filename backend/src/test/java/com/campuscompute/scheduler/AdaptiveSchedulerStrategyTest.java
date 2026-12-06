@@ -121,4 +121,27 @@ class AdaptiveSchedulerStrategyTest {
         assertTrue(freeScore > reservedScore, "Free node score should exceed node with imminent reservation");
         assertEquals(2L, strategy.selectDevice(List.of(reservedNode, freeNode), req).getId());
     }
+
+    @Test
+    void selectDevice_excludesDeviceInActiveLabReservation() {
+        Lab busyLab = new Lab();
+        busyLab.setId(30L);
+        busyLab.setName("OS Lab");
+
+        Device labPc = makeDevice(1L, "lab-pc", 16, 0, 32, 0, 5.0);
+        labPc.setLab(busyLab);
+        labPc.setLabName(busyLab.getName());
+
+        Device unassignedPc = makeDevice(2L, "pool-pc", 4, 0, 8, 0, 20.0);
+
+        when(reservationService.isLabBlockedAt(eq(30L), any(LocalDateTime.class))).thenReturn(true);
+
+        ContainerRequest req = makeRequest(2, 4, 10);
+        // Only the lab device fails hard block when alone
+        assertNull(strategy.selectDevice(List.of(labPc), req));
+        // Unassigned device outside any blocked lab is selected instead
+        Device selected = strategy.selectDevice(List.of(labPc, unassignedPc), req);
+        assertNotNull(selected);
+        assertEquals(2L, selected.getId());
+    }
 }

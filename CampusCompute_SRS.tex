@@ -754,9 +754,10 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
 \textit{Components:}
 \begin{itemize}[noitemsep]
     \item \textbf{Overview Page:} Total devices, active containers, online/offline devices, cluster utilization progress bars, per-node resource charts, and one-click CSV analytics export
-    \item \textbf{Device Management:} Table with device name, status, CPU/RAM/Disk specs, container count, last seen timestamp, two-step token modal, and actions (View Details, Remove)
-    \item \textbf{User Management:} Table with username, role, organization, active containers, quota usage, actions (Edit, Delete, Reset Password)
-    \item \textbf{Lab \& Schedule Management:} List of labs with building/room/department metadata, device-to-lab assignment, active counts, and class reservation windows consumed by the Adaptive Scheduler
+    \item \textbf{Device Management:} Table with hostname, lab group assignment/unassignment, status, CPU/RAM/Disk specs, container count, last seen timestamp, two-step token modal, and actions (Assign Lab, Remove)
+    \item \textbf{Lab Faculty Management:} Create individual or CSV-uploaded faculty accounts (\texttt{FACULTY} role), assign/reassign/unassign labs to faculty members, and manage credentials
+    \item \textbf{Lab \& Schedule Management:} List of labs with building/room/department metadata, assigned faculty manager, device-to-lab grouping (unassigning nodes on lab removal), and class reservation windows strictly enforced by the scheduler
+    \item \textbf{Faculty Portal (\texttt{/faculty}):} Dedicated dashboard for Lab Faculty logins showing their assigned labs, lab device health, live booking status, and add/remove reservation timetable controls that pause pooling on lab nodes during active windows
     \item \textbf{Enrollment Tokens:} Two-step modal generating a 10-minute single-use token on demand once node prerequisites finish installing
     \item \textbf{Bulk Upload:} CSV file upload for student registration with validation and error reporting
 \end{itemize}
@@ -804,10 +805,15 @@ POST   /api/containers/{id}/restart     - Restart container
 POST   /api/containers/{id}/expose/{port} - Open Cloudflare Quick Tunnel URL
 DELETE /api/containers/{id}/expose/{port} - Close public Quick Tunnel
 GET    /api/admin/labs                  - List organization labs
-POST   /api/admin/labs                  - Create lab
+POST   /api/admin/labs                  - Create lab (delete detaches devices)
 PUT    /api/admin/labs/{id}/devices/{deviceId} - Assign compute node to lab
+DELETE /api/admin/labs/devices/{deviceId}      - Remove node from lab group
+PUT    /api/admin/labs/{id}/faculty/{facultyId}- Assign/reassign faculty to lab
+GET    /api/organizations/faculty       - List lab faculty (single + CSV upload)
 GET    /api/admin/reservations          - List class schedule reservations
-POST   /api/admin/reservations          - Add class reservation window
+GET    /api/faculty/labs                - Faculty's assigned labs & lock status
+POST   /api/faculty/reservations        - Book lab time window (blocks nodes)
+DELETE /api/faculty/reservations/{id}   - Cancel lab timetable booking
 POST   /api/organizations/devices/token - Generate 10-min enrollment token
 \end{verbatim}
 

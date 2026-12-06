@@ -3,10 +3,12 @@ package com.campuscompute.service;
 import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Lab;
 import com.campuscompute.entity.Organization;
+import com.campuscompute.entity.User;
 import com.campuscompute.exception.ResourceNotFoundException;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.LabRepository;
 import com.campuscompute.repository.OrganizationRepository;
+import com.campuscompute.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ public class LabService {
     private final LabRepository labRepository;
     private final OrganizationRepository organizationRepository;
     private final DeviceRepository deviceRepository;
+    private final UserRepository userRepository;
 
     /**
      * Create a new lab
@@ -135,15 +138,8 @@ public class LabService {
     @Transactional
     public void deleteLab(Long id) {
         Lab lab = getLabById(id);
-        
-        // Check if lab has active devices
-        long activeDevices = labRepository.countActiveDevices(id);
-        if (activeDevices > 0) {
-            throw new IllegalStateException(
-                "Cannot delete lab with active devices. Please disable or remove devices first.");
-        }
 
-        // Detach assigned devices instead of cascade-deleting them
+        // Detach all assigned devices from this lab (devices remain active in the pool as Unassigned)
         List<Device> assignedDevices = deviceRepository.findByLabId(id);
         for (Device device : assignedDevices) {
             device.setLab(null);
@@ -151,8 +147,63 @@ public class LabService {
             deviceRepository.save(device);
         }
 
+        lab.setFaculty(null);
         labRepository.delete(lab);
-        log.info("Deleted lab: {} (ID: {})", lab.getName(), id);
+        log.info("Deleted lab: {} (ID: {}), detached {} device(s)", lab.getName(), id, assignedDevices.size());
+    }
+
+    /**
+     * Remove a device from its assigned lab
+     */
+    @Transactional
+    public Device unassignDeviceFromLab(Long deviceId, Long organizationId) {
+        Device device = deviceRepository.findById(deviceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device", "id", deviceId));
+
+        if (organizationId != null && device.getOrganization() != null
+                && !organizationId.equals(device.getOrganization().getId())) {
+            throw new IllegalArgumentException("Device does not belong to your organization");
+        }
+
+        device.setLab(null);
+        device.setLabName("Unassigned");
+        Device saved = deviceRepository.save(device);
+        log.info("Removed device {} (ID: {}) from its lab", device.getHostname(), deviceId);
+        return saved;
+    }
+
+    /**
+     * Assign or remove a lab faculty manager for a lab
+     */
+    @Transactional
+    public Lab assignFacultyToLab(Long labId, Long facultyId, Long organizationId) {
+        Lab lab = getLabById(labId);
+        if (organizationId != null && lab.getOrganization() != null
+                && !organizationId.equals(lab.getOrganization().getId())) {
+            throw new IllegalArgumentException("Lab does not belong to your organization");
+        }
+
+        if (facultyId == null) {
+            lab.setFaculty(null);
+            Lab saved = labRepository.save(lab);
+            log.info("Unassigned faculty from lab {} (ID: {})", lab.getName(), labId);
+            return saved;
+        }
+
+        User faculty = userRepository.findById(facultyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Faculty", "id", facultyId));
+        if (faculty.getRole() != User.UserRole.FACULTY) {
+            throw new IllegalArgumentException("User is not a lab faculty member");
+        }
+        if (organizationId != null && faculty.getOrganization() != null
+                && !organizationId.equals(faculty.getOrganization().getId())) {
+            throw new IllegalArgumentException("Faculty does not belong to your organization");
+        }
+
+        lab.setFaculty(faculty);
+        Lab saved = labRepository.save(lab);
+        log.info("Assigned faculty {} (ID: {}) to lab {} (ID: {})", faculty.getUsername(), facultyId, lab.getName(), labId);
+        return saved;
     }
 
     /**

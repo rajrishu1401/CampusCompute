@@ -34,7 +34,7 @@ public class ReservationService {
             throw new InvalidReservationException("Start time must be before end time");
         }
 
-        if (reservation.getStartTime().isBefore(LocalDateTime.now())) {
+        if (reservation.getStartTime().isBefore(LocalDateTime.now().minusMinutes(5))) {
             throw new InvalidReservationException("Cannot create reservation in the past");
         }
 
@@ -187,9 +187,45 @@ public class ReservationService {
     }
 
     /**
+     * Check if a lab is currently inside a booked reservation window (blocks resource allocation)
+     */
+    public boolean isLabBlockedAt(Long labId, LocalDateTime checkTime) {
+        if (labId == null || checkTime == null) {
+            return false;
+        }
+        List<Reservation> labReservations = reservationRepository.findByLabId(labId);
+        int dayVal = checkTime.getDayOfWeek().getValue() % 7; // 0=Sunday..6=Saturday
+        java.time.LocalTime checkLocalTime = checkTime.toLocalTime();
+
+        for (Reservation r : labReservations) {
+            if (Boolean.TRUE.equals(r.getRecurring())) {
+                if (r.getDayOfWeek() != null && r.getDayOfWeek().equals(dayVal)) {
+                    java.time.LocalTime startT = r.getStartTime().toLocalTime();
+                    java.time.LocalTime endT = r.getEndTime().toLocalTime();
+                    if (!checkLocalTime.isBefore(startT) && checkLocalTime.isBefore(endT)) {
+                        return true;
+                    }
+                }
+            } else {
+                if (!checkTime.isBefore(r.getStartTime()) && checkTime.isBefore(r.getEndTime())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Get all reservations belonging to labs within an organization
      */
     public List<Reservation> getReservationsByOrganization(Long organizationId) {
         return reservationRepository.findByLabOrganizationIdOrderByStartTimeAsc(organizationId);
+    }
+
+    /**
+     * Get all reservations for labs managed by a faculty user
+     */
+    public List<Reservation> getReservationsByFaculty(Long facultyId) {
+        return reservationRepository.findByLabFacultyIdOrderByStartTimeAsc(facultyId);
     }
 }

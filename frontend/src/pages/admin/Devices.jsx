@@ -20,13 +20,15 @@ import {
   TextField,
   IconButton,
   Tooltip,
+  MenuItem,
 } from '@mui/material';
-import { Add, ContentCopy, Download, Delete, Key } from '@mui/icons-material';
+import { Add, ContentCopy, Download, Delete, Key, MeetingRoom } from '@mui/icons-material';
 import AdminLayout from '../../components/AdminLayout';
 import { organizationService } from '../../services/organization';
 
 function Devices() {
   const [devices, setDevices] = useState([]);
+  const [labs, setLabs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tokenDialog, setTokenDialog] = useState(false);
@@ -35,6 +37,10 @@ function Devices() {
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [deviceToDelete, setDeviceToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [labDialog, setLabDialog] = useState(false);
+  const [deviceForLab, setDeviceForLab] = useState(null);
+  const [selectedLabId, setSelectedLabId] = useState('');
+  const [assigningLab, setAssigningLab] = useState(false);
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
@@ -45,16 +51,66 @@ function Devices() {
 
   const fetchDevices = async () => {
     try {
-      const response = await organizationService.getDevices();
-      if (response.success) {
-        setDevices(response.data);
+      const [devRes, labsRes] = await Promise.all([
+        organizationService.getDevices(),
+        organizationService.getLabs().catch(() => ({ success: false })),
+      ]);
+      if (devRes.success) {
+        setDevices(devRes.data);
       } else {
         setError('Failed to load devices');
+      }
+      if (labsRes?.success) {
+        setLabs(labsRes.data || []);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load devices');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOpenLabAssign = (device) => {
+    setDeviceForLab(device);
+    setSelectedLabId(device.labId || '');
+    setLabDialog(true);
+    setError('');
+  };
+
+  const handleAssignDeviceToLab = async () => {
+    if (!deviceForLab || !selectedLabId) return;
+    setAssigningLab(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await organizationService.assignDeviceToLab(selectedLabId, deviceForLab.id);
+      if (res.success) {
+        setSuccess(`Assigned "${deviceForLab.hostname}" to lab successfully.`);
+        setLabDialog(false);
+        fetchDevices();
+      } else {
+        setError(res.message || 'Failed to assign device to lab');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to assign device to lab');
+    } finally {
+      setAssigningLab(false);
+    }
+  };
+
+  const handleRemoveDeviceFromLab = async (device) => {
+    setError('');
+    setSuccess('');
+    try {
+      const res = await organizationService.unassignDeviceFromLab(device.id);
+      if (res.success) {
+        setSuccess(`Removed "${device.hostname}" from "${device.labName}". It is now Unassigned.`);
+        fetchDevices();
+      } else {
+        setError(res.message || 'Failed to remove device from lab');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to remove device from lab');
     }
   };
 
@@ -207,6 +263,7 @@ function Devices() {
           <TableHead>
             <TableRow>
               <TableCell><strong>Hostname</strong></TableCell>
+              <TableCell><strong>Lab Group</strong></TableCell>
               <TableCell><strong>Status</strong></TableCell>
               <TableCell><strong>CPU</strong></TableCell>
               <TableCell><strong>RAM</strong></TableCell>
@@ -219,7 +276,7 @@ function Devices() {
           <TableBody>
             {devices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} align="center">
+                <TableCell colSpan={9} align="center">
                   <Typography variant="body2" color="text.secondary">
                     No devices found. Click "Add Device" to get started.
                   </Typography>
@@ -240,6 +297,18 @@ function Devices() {
                 return (
                   <TableRow key={device.id} hover>
                     <TableCell sx={{ fontWeight: 'medium' }}>{device.hostname}</TableCell>
+                    <TableCell>
+                      {device.labId ? (
+                        <Chip
+                          size="small"
+                          color="primary"
+                          label={device.labName}
+                          onDelete={() => handleRemoveDeviceFromLab(device)}
+                        />
+                      ) : (
+                        <Chip size="small" label="Unassigned" variant="outlined" />
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Chip
                         label={device.status}
@@ -263,6 +332,16 @@ function Devices() {
                         : 'Never'}
                     </TableCell>
                     <TableCell align="center">
+                      <Tooltip title="Assign / Change Lab">
+                        <IconButton
+                          color="primary"
+                          size="small"
+                          onClick={() => handleOpenLabAssign(device)}
+                          disabled={labs.length === 0}
+                        >
+                          <MeetingRoom fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Delete Machine">
                         <IconButton
                           color="error"
@@ -402,6 +481,50 @@ function Devices() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setTokenDialog(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Assign Device to Lab Dialog */}
+      <Dialog open={labDialog} onClose={() => !assigningLab && setLabDialog(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Assign Lab for {deviceForLab?.hostname}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Devices inside a lab group follow that lab's class reservation timetable (allocations are blocked while booked).
+          </Typography>
+          <TextField
+            select
+            fullWidth
+            label="Select Lab"
+            value={selectedLabId}
+            onChange={(e) => setSelectedLabId(e.target.value)}
+          >
+            {labs.map((l) => (
+              <MenuItem key={l.id} value={l.id}>
+                {l.name} ({l.building || 'Campus'})
+              </MenuItem>
+            ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          {deviceForLab?.labId && (
+            <Button
+              color="warning"
+              onClick={async () => {
+                await handleRemoveDeviceFromLab(deviceForLab);
+                setLabDialog(false);
+              }}
+            >
+              Remove from Lab
+            </Button>
+          )}
+          <Button onClick={() => setLabDialog(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleAssignDeviceToLab}
+            disabled={assigningLab || !selectedLabId}
+          >
+            {assigningLab ? 'Saving...' : 'Save'}
+          </Button>
         </DialogActions>
       </Dialog>
 

@@ -47,6 +47,8 @@ function Login() {
         // Redirect based on role
         if (user.role === 'ORG_ADMIN' || user.role === 'ROOT') {
           navigate('/admin');
+        } else if (user.role === 'FACULTY') {
+          navigate('/faculty');
         } else if (user.role === 'STUDENT') {
           navigate('/student');
         }
@@ -72,7 +74,7 @@ function Login() {
           Login to CampusCompute
         </Typography>
         <Typography variant="body2" align="center" color="text.secondary" sx={{ mb: 3 }}>
-          Enter your credentials to access your account
+          Sign in as Student, Lab Faculty, or Organization Admin
         </Typography>
 
         {error && (

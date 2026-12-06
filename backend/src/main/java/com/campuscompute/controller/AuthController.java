@@ -116,8 +116,8 @@ public class AuthController {
         // TODO: Implement first-time password change flow
         // For now, allow students to login with temporary password
         // Mark as approved on first successful login
-        if (!user.getApproved() && user.getUserType() == User.UserType.STUDENT) {
-            log.info("Student {} logging in for first time, marking as approved", user.getUsername());
+        if (!user.getApproved() && (user.getUserType() == User.UserType.STUDENT || user.getUserType() == User.UserType.FACULTY)) {
+            log.info("User {} ({}) logging in for first time, marking as approved", user.getUsername(), user.getUserType());
             user.setApproved(true);
             userService.updateUser(user);
         }

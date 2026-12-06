@@ -428,4 +428,91 @@ public class OrganizationController {
                 .body(ApiResponse.error("Failed to delete container: " + e.getMessage()));
         }
     }
+
+    /**
+     * GET /api/organizations/faculty
+     * Get all lab faculty members and their assigned labs (ORG_ADMIN only)
+     */
+    @GetMapping("/faculty")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getOrganizationFaculty(HttpServletRequest request) {
+        Long orgId = (Long) request.getAttribute("organizationId");
+        if (orgId == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("No organization associated with user"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+            "Faculty members retrieved successfully",
+            organizationService.getOrganizationFacultyWithLabs(orgId)
+        ));
+    }
+
+    /**
+     * POST /api/organizations/faculty
+     * Create a single lab faculty account (ORG_ADMIN only)
+     */
+    @PostMapping("/faculty")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createOrganizationFaculty(
+        HttpServletRequest request,
+        @RequestBody Map<String, String> body
+    ) {
+        Long orgId = (Long) request.getAttribute("organizationId");
+        if (orgId == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("No organization associated with user"));
+        }
+        try {
+            Map<String, Object> created = organizationService.createFacultyMember(
+                orgId,
+                body.get("facultyId"),
+                body.get("email"),
+                body.get("fullName"),
+                body.get("department"),
+                body.get("password")
+            );
+            return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Lab faculty created successfully", created));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * POST /api/organizations/faculty/upload
+     * Bulk upload lab faculty members via CSV (ORG_ADMIN only)
+     */
+    @PostMapping("/faculty/upload")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> bulkUploadFaculty(
+        HttpServletRequest request,
+        @Valid @RequestBody StudentBulkUploadRequest uploadRequest
+    ) {
+        Long orgId = (Long) request.getAttribute("organizationId");
+        if (orgId == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("No organization associated with user"));
+        }
+        Map<String, Object> result = organizationService.bulkRegisterFaculty(orgId, uploadRequest);
+        return ResponseEntity.ok(ApiResponse.success("Faculty processed successfully", result));
+    }
+
+    /**
+     * DELETE /api/organizations/faculty/{facultyId}
+     * Remove a lab faculty member and detach their labs (ORG_ADMIN only)
+     */
+    @DeleteMapping("/faculty/{facultyId}")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteOrganizationFaculty(
+        HttpServletRequest request,
+        @PathVariable Long facultyId
+    ) {
+        Long orgId = (Long) request.getAttribute("organizationId");
+        if (orgId == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("No organization associated with user"));
+        }
+        try {
+            organizationService.deleteOrganizationFaculty(orgId, facultyId);
+            return ResponseEntity.ok(ApiResponse.success("Lab faculty deleted successfully", null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
 }

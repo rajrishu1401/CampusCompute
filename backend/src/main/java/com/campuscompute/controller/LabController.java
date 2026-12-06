@@ -192,6 +192,59 @@ public class LabController {
     }
 
     /**
+     * DELETE /api/admin/labs/devices/{deviceId}
+     * Remove a device from its assigned lab
+     */
+    @DeleteMapping({"/devices/{deviceId}", "/{labId}/devices/{deviceId}"})
+    public ResponseEntity<ApiResponse<Device>> unassignDeviceFromLab(
+            @PathVariable Long deviceId,
+            @PathVariable(required = false) Long labId,
+            HttpServletRequest request) {
+        try {
+            Long orgId = isOrgScoped(request) ? getOrgId(request) : null;
+            Device updated = labService.unassignDeviceFromLab(deviceId, orgId);
+            return ResponseEntity.ok(ApiResponse.success("Device removed from lab successfully", updated));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * PUT /api/admin/labs/{labId}/faculty/{facultyId}
+     * Assign (or reassign) a lab faculty user to a lab
+     */
+    @PutMapping("/{labId}/faculty/{facultyId}")
+    public ResponseEntity<ApiResponse<Lab>> assignFacultyToLab(
+            @PathVariable Long labId,
+            @PathVariable Long facultyId,
+            HttpServletRequest request) {
+        try {
+            Long orgId = isOrgScoped(request) ? getOrgId(request) : null;
+            Lab updated = labService.assignFacultyToLab(labId, facultyId, orgId);
+            return ResponseEntity.ok(ApiResponse.success("Faculty assigned to lab successfully", updated));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * DELETE /api/admin/labs/{labId}/faculty
+     * Remove assigned faculty from a lab
+     */
+    @DeleteMapping("/{labId}/faculty")
+    public ResponseEntity<ApiResponse<Lab>> removeFacultyFromLab(
+            @PathVariable Long labId,
+            HttpServletRequest request) {
+        try {
+            Long orgId = isOrgScoped(request) ? getOrgId(request) : null;
+            Lab updated = labService.assignFacultyToLab(labId, null, orgId);
+            return ResponseEntity.ok(ApiResponse.success("Faculty removed from lab successfully", updated));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
      * GET /api/admin/labs/{id}/devices/count
      * Get active device count for lab
      */

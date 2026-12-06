@@ -12,8 +12,12 @@ import FirstTimeSetup from './pages/FirstTimeSetup';
 import AdminDashboard from './pages/admin/Dashboard';
 import AdminDevices from './pages/admin/Devices';
 import AdminLabs from './pages/admin/Labs';
+import AdminFaculty from './pages/admin/Faculty';
 import AdminStudents from './pages/admin/Students';
 import AdminContainers from './pages/admin/Containers';
+
+// Faculty Pages
+import FacultyDashboard from './pages/faculty/Dashboard';
 
 // Student Pages
 import StudentDashboard from './pages/student/Dashboard';
@@ -58,7 +62,7 @@ function App() {
           <Route path="/" element={<Landing />} />
           <Route 
             path="/login" 
-            element={isAuthenticated ? <Navigate to={user?.role === 'ORG_ADMIN' ? '/admin' : '/student'} replace /> : <Login />} 
+            element={isAuthenticated ? <Navigate to={user?.role === 'ORG_ADMIN' || user?.role === 'ROOT' ? '/admin' : user?.role === 'FACULTY' ? '/faculty' : '/student'} replace /> : <Login />} 
           />
           <Route path="/register" element={<RegisterOrg />} />
           <Route path="/first-time-setup" element={<FirstTimeSetup />} />
@@ -89,6 +93,14 @@ function App() {
             }
           />
           <Route
+            path="/admin/faculty"
+            element={
+              <ProtectedRoute allowedRoles={['ORG_ADMIN', 'ROOT']}>
+                <AdminFaculty />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/admin/students"
             element={
               <ProtectedRoute allowedRoles={['ORG_ADMIN', 'ROOT']}>
@@ -101,6 +113,16 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['ORG_ADMIN', 'ROOT']}>
                 <AdminContainers />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Faculty Routes */}
+          <Route
+            path="/faculty"
+            element={
+              <ProtectedRoute allowedRoles={['FACULTY']}>
+                <FacultyDashboard />
               </ProtectedRoute>
             }
           />

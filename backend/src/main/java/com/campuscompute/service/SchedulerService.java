@@ -11,7 +11,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -26,9 +28,11 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@Transactional(readOnly = true)
 public class SchedulerService {
     
     private final DeviceRepository deviceRepository;
+    private final ReservationService reservationService;
     private final AdaptiveSchedulerStrategy adaptiveStrategy;
     private final FirstAvailableStrategy firstAvailableStrategy;
     private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
@@ -48,8 +52,10 @@ public class SchedulerService {
             request.getCpuCores(), request.getRamBytes() / (1024 * 1024));
         
         // Get all online devices
+        LocalDateTime now = LocalDateTime.now();
         List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
         
         if (onlineDevices.isEmpty()) {
@@ -86,8 +92,10 @@ public class SchedulerService {
     public Device selectBestDevice(ContainerRequest request, String strategyName) {
         SchedulingStrategy strategy = getStrategyByName(strategyName);
         
+        LocalDateTime now = LocalDateTime.now();
         List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
         
         if (onlineDevices.isEmpty()) {
@@ -115,8 +123,10 @@ public class SchedulerService {
      * Calculate scores for all online devices (for debugging)
      */
     public List<DeviceScore> calculateAllDeviceScores(ContainerRequest request) {
+        LocalDateTime now = LocalDateTime.now();
         List<Device> onlineDevices = deviceRepository.findByStatus(Device.DeviceStatus.ONLINE).stream()
             .filter(d -> sessionManager.getSession(d.getId()).isPresent())
+            .filter(d -> !isDeviceBlockedByLabSchedule(d, now))
             .toList();
         SchedulingStrategy strategy = getStrategy();
         
@@ -128,6 +138,18 @@ public class SchedulerService {
             ))
             .sorted((a, b) -> Double.compare(b.score(), a.score()))  // Descending order
             .toList();
+    }
+
+    private boolean isDeviceBlockedByLabSchedule(Device device, LocalDateTime now) {
+        if (device.getLab() == null) {
+            return false;
+        }
+        boolean blocked = reservationService.isLabBlockedAt(device.getLab().getId(), now);
+        if (blocked) {
+            log.info("Excluding device {} ({}): lab '{}' has an active class reservation",
+                device.getId(), device.getHostname(), device.getLab().getName());
+        }
+        return blocked;
     }
     
     /**

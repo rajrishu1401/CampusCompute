@@ -58,6 +58,11 @@ public interface LabRepository extends JpaRepository<Lab, Long> {
     List<Lab> findByOrganizationId(Long organizationId);
 
     /**
+     * Find all labs assigned to a specific faculty user
+     */
+    List<Lab> findByFacultyId(Long facultyId);
+
+    /**
      * Find active labs by organization
      */
     List<Lab> findByOrganizationIdAndIsActiveTrue(Long organizationId);

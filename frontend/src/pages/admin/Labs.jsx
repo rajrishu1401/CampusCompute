@@ -49,6 +49,7 @@ const DAYS_OF_WEEK = [
 function Labs() {
   const [labs, setLabs] = useState([]);
   const [devices, setDevices] = useState([]);
+  const [facultyList, setFacultyList] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -69,6 +70,10 @@ function Labs() {
   const [assignDialog, setAssignDialog] = useState(false);
   const [assignForm, setAssignForm] = useState({ labId: '', deviceId: '' });
 
+  // Assign faculty dialog
+  const [facultyDialog, setFacultyDialog] = useState(false);
+  const [facultyForm, setFacultyForm] = useState({ labId: '', facultyId: '' });
+
   // Create reservation dialog
   const [resDialog, setResDialog] = useState(false);
   const [resForm, setResForm] = useState({
@@ -88,13 +93,15 @@ function Labs() {
     setLoading(true);
     setError('');
     try {
-      const [labsRes, devicesRes, resRes] = await Promise.all([
+      const [labsRes, devicesRes, facRes, resRes] = await Promise.all([
         organizationService.getLabs(),
         organizationService.getDevices(),
+        organizationService.getFaculty().catch(() => ({ success: false })),
         organizationService.getReservations(),
       ]);
       if (labsRes.success) setLabs(labsRes.data || []);
       if (devicesRes.success) setDevices(devicesRes.data || []);
+      if (facRes?.success) setFacultyList(facRes.data || []);
       if (resRes.success) setReservations(resRes.data || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load labs and schedules');
@@ -161,6 +168,57 @@ function Labs() {
     }
   };
 
+  const handleUnassignDevice = async (device) => {
+    setError('');
+    setSuccess('');
+    try {
+      const res = await organizationService.unassignDeviceFromLab(device.id);
+      if (res.success) {
+        setSuccess(`Removed "${device.hostname}" from lab.`);
+        fetchAll();
+      } else {
+        setError(res.message || 'Failed to remove device from lab');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to remove device from lab');
+    }
+  };
+
+  const handleAssignFaculty = async () => {
+    if (!facultyForm.labId || !facultyForm.facultyId) return;
+    setError('');
+    setSuccess('');
+    try {
+      const res = await organizationService.assignFacultyToLab(facultyForm.labId, facultyForm.facultyId);
+      if (res.success) {
+        setSuccess('Lab faculty updated successfully.');
+        setFacultyDialog(false);
+        setFacultyForm({ labId: '', facultyId: '' });
+        fetchAll();
+      } else {
+        setError(res.message || 'Failed to assign faculty');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to assign faculty');
+    }
+  };
+
+  const handleRemoveFaculty = async (lab) => {
+    setError('');
+    setSuccess('');
+    try {
+      const res = await organizationService.removeFacultyFromLab(lab.id);
+      if (res.success) {
+        setSuccess(`Removed faculty manager from "${lab.name}".`);
+        fetchAll();
+      } else {
+        setError(res.message || 'Failed to remove faculty');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to remove faculty');
+    }
+  };
+
   const handleCreateReservation = async () => {
     setError('');
     setSuccess('');
@@ -204,8 +262,8 @@ function Labs() {
     }
   };
 
-  const countDevicesInLab = (labName) =>
-    devices.filter((d) => d.labName && d.labName === labName).length;
+  const devicesInLab = (labId) =>
+    devices.filter((d) => d.labId && d.labId === labId);
 
   return (
     <AdminLayout>
@@ -267,8 +325,8 @@ function Labs() {
                     <TableRow>
                       <TableCell><strong>Name</strong></TableCell>
                       <TableCell><strong>Building / Room</strong></TableCell>
-                      <TableCell><strong>Department</strong></TableCell>
-                      <TableCell><strong>Assigned Nodes</strong></TableCell>
+                      <TableCell><strong>Assigned Faculty</strong></TableCell>
+                      <TableCell><strong>Assigned Devices</strong></TableCell>
                       <TableCell><strong>Status</strong></TableCell>
                       <TableCell align="right"><strong>Actions</strong></TableCell>
                     </TableRow>
@@ -281,25 +339,60 @@ function Labs() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      labs.map((lab) => (
+                      labs.map((lab) => {
+                        const assignedDevices = devicesInLab(lab.id);
+                        return (
                         <TableRow key={lab.id}>
                           <TableCell>
                             <Typography fontWeight="medium">{lab.name}</Typography>
-                            {lab.description && (
-                              <Typography variant="caption" color="text.secondary">{lab.description}</Typography>
+                            {(lab.department || lab.description) && (
+                              <Typography variant="caption" color="text.secondary">
+                                {[lab.department, lab.description].filter(Boolean).join(' • ')}
+                              </Typography>
                             )}
                           </TableCell>
                           <TableCell>
                             {[lab.building, lab.room].filter(Boolean).join(' / ') || '—'}
                           </TableCell>
-                          <TableCell>{lab.department || '—'}</TableCell>
                           <TableCell>
-                            <Chip
-                              size="small"
-                              label={`${countDevicesInLab(lab.name)} / ${lab.capacity || '—'} PCs`}
-                              color="primary"
-                              variant="outlined"
-                            />
+                            {lab.faculty ? (
+                              <Chip
+                                size="small"
+                                color="secondary"
+                                label={lab.faculty.fullName || lab.faculty.username}
+                                onDelete={() => handleRemoveFaculty(lab)}
+                              />
+                            ) : (
+                              <Button
+                                size="small"
+                                variant="text"
+                                disabled={facultyList.length === 0}
+                                onClick={() => {
+                                  setFacultyForm({ labId: lab.id, facultyId: '' });
+                                  setFacultyDialog(true);
+                                }}
+                              >
+                                + Assign Faculty
+                              </Button>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                              {assignedDevices.length === 0 ? (
+                                <Chip size="small" label={`0 / ${lab.capacity || '—'} PCs`} variant="outlined" />
+                              ) : (
+                                assignedDevices.map((d) => (
+                                  <Chip
+                                    key={d.id}
+                                    size="small"
+                                    color="primary"
+                                    variant="outlined"
+                                    label={d.hostname}
+                                    onDelete={() => handleUnassignDevice(d)}
+                                  />
+                                ))
+                              )}
+                            </Box>
                           </TableCell>
                           <TableCell>
                             <Chip
@@ -319,7 +412,8 @@ function Labs() {
                             </IconButton>
                           </TableCell>
                         </TableRow>
-                      ))
+                        );
+                      })
                     )}
                   </TableBody>
                 </Table>
@@ -498,7 +592,7 @@ function Labs() {
               >
                 {devices.map((d) => (
                   <MenuItem key={d.id} value={d.id}>
-                    {d.hostname} (Current: {d.labName || 'Unassigned'})
+                    {d.hostname} ({d.labId ? `In: ${d.labName}` : 'Unassigned'})
                   </MenuItem>
                 ))}
               </TextField>
@@ -513,6 +607,40 @@ function Labs() {
             disabled={!assignForm.labId || !assignForm.deviceId}
           >
             Assign
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Assign Faculty Dialog */}
+      <Dialog open={facultyDialog} onClose={() => setFacultyDialog(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Assign Lab Faculty</DialogTitle>
+        <DialogContent>
+          <Grid container spacing={2} sx={{ mt: 0.5 }}>
+            <Grid item xs={12}>
+              <TextField
+                select
+                fullWidth
+                label="Select Faculty Member"
+                value={facultyForm.facultyId}
+                onChange={(e) => setFacultyForm({ ...facultyForm, facultyId: e.target.value })}
+              >
+                {facultyList.map((f) => (
+                  <MenuItem key={f.id} value={f.id}>
+                    {f.fullName || f.username} ({f.email})
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setFacultyDialog(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleAssignFaculty}
+            disabled={!facultyForm.labId || !facultyForm.facultyId}
+          >
+            Assign Faculty
           </Button>
         </DialogActions>
       </Dialog>

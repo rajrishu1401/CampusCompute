@@ -94,6 +94,42 @@ export const organizationService = {
     return response.data;
   },
 
+  unassignDeviceFromLab: async (deviceId) => {
+    const response = await api.delete(`/admin/labs/devices/${deviceId}`);
+    return response.data;
+  },
+
+  assignFacultyToLab: async (labId, facultyId) => {
+    const response = await api.put(`/admin/labs/${labId}/faculty/${facultyId}`);
+    return response.data;
+  },
+
+  removeFacultyFromLab: async (labId) => {
+    const response = await api.delete(`/admin/labs/${labId}/faculty`);
+    return response.data;
+  },
+
+  // Lab Faculty management
+  getFaculty: async () => {
+    const response = await api.get('/organizations/faculty');
+    return response.data;
+  },
+
+  createFaculty: async (facultyData) => {
+    const response = await api.post('/organizations/faculty', facultyData);
+    return response.data;
+  },
+
+  uploadFaculty: async (csvData) => {
+    const response = await api.post('/organizations/faculty/upload', csvData);
+    return response.data;
+  },
+
+  deleteFaculty: async (facultyId) => {
+    const response = await api.delete(`/organizations/faculty/${facultyId}`);
+    return response.data;
+  },
+
   // Class reservations management
   getReservations: async (labId) => {
     const params = labId ? { labId } : {};

@@ -12,6 +12,7 @@ import com.campuscompute.repository.UserRepository;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.ContainerRepository;
 import com.campuscompute.repository.EnrollmentTokenRepository;
+import com.campuscompute.repository.LabRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +41,7 @@ public class OrganizationService {
     private final DeviceRepository deviceRepository;
     private final ContainerRepository containerRepository;
     private final EnrollmentTokenRepository enrollmentTokenRepository;
+    private final LabRepository labRepository;
     private final PasswordEncoder passwordEncoder;
     private final com.campuscompute.websocket.WebSocketSessionManager sessionManager;
 
@@ -624,5 +626,153 @@ public class OrganizationService {
     public java.util.List<com.campuscompute.entity.Container> getOrganizationContainers(Long organizationId) {
         log.info("Fetching containers for organization {}", organizationId);
         return containerRepository.findByOrganizationIdWithDetails(organizationId);
+    }
+
+    /**
+     * Get all lab faculty members in an organization along with their assigned labs
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getOrganizationFacultyWithLabs(Long organizationId) {
+        List<User> facultyUsers = userRepository.findByOrganizationId(organizationId).stream()
+            .filter(u -> u.getRole() == User.UserRole.FACULTY)
+            .toList();
+
+        List<com.campuscompute.entity.Lab> orgLabs = labRepository.findByOrganizationId(organizationId);
+        Map<Long, List<Map<String, Object>>> labsByFaculty = new HashMap<>();
+        for (com.campuscompute.entity.Lab lab : orgLabs) {
+            if (lab.getFaculty() != null) {
+                Map<String, Object> labSummary = new HashMap<>();
+                labSummary.put("id", lab.getId());
+                labSummary.put("name", lab.getName());
+                labSummary.put("building", lab.getBuilding());
+                labSummary.put("room", lab.getRoom());
+                labsByFaculty.computeIfAbsent(lab.getFaculty().getId(), k -> new ArrayList<>()).add(labSummary);
+            }
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (User f : facultyUsers) {
+            Map<String, Object> row = new HashMap<>();
+            row.put("id", f.getId());
+            row.put("username", f.getUsername());
+            row.put("facultyId", f.getStudentId() != null ? f.getStudentId() : f.getUsername());
+            row.put("email", f.getEmail());
+            row.put("fullName", f.getFullName());
+            row.put("department", f.getDepartment());
+            row.put("approved", Boolean.TRUE.equals(f.getApproved()));
+            row.put("active", Boolean.TRUE.equals(f.getActive()));
+            row.put("createdAt", f.getCreatedAt());
+            row.put("assignedLabs", labsByFaculty.getOrDefault(f.getId(), List.of()));
+            result.add(row);
+        }
+        return result;
+    }
+
+    /**
+     * Create a single lab faculty account in an organization
+     */
+    @Transactional
+    public Map<String, Object> createFacultyMember(Long organizationId, String facultyId, String email,
+                                                    String fullName, String department, String rawPassword) {
+        Organization org = getOrganizationById(organizationId);
+        String cleanEmail = email != null ? email.trim().toLowerCase() : "";
+        String cleanId = facultyId != null ? facultyId.trim() : "";
+
+        if (cleanId.isEmpty() || cleanEmail.isEmpty()) {
+            throw new IllegalArgumentException("Faculty ID / username and email are required");
+        }
+        if (userRepository.existsByEmail(cleanEmail)) {
+            throw new IllegalArgumentException("Email already exists: " + cleanEmail);
+        }
+        if (userRepository.existsByUsername(cleanId)) {
+            throw new IllegalArgumentException("Username / Faculty ID already exists: " + cleanId);
+        }
+
+        String tempPassword = (rawPassword != null && !rawPassword.isBlank())
+            ? rawPassword.trim()
+            : generateTemporaryPassword();
+
+        User faculty = new User();
+        faculty.setUsername(cleanId);
+        faculty.setStudentId(cleanId);
+        faculty.setEmail(cleanEmail);
+        faculty.setFullName((fullName != null && !fullName.isBlank()) ? fullName.trim() : cleanId);
+        faculty.setDepartment(department);
+        faculty.setPasswordHash(passwordEncoder.encode(tempPassword));
+        faculty.setRole(User.UserRole.FACULTY);
+        faculty.setUserType(User.UserType.FACULTY);
+        faculty.setOrganization(org);
+        faculty.setActive(true);
+        faculty.setApproved(false);
+
+        User saved = userRepository.save(faculty);
+        log.info("Created lab faculty account: {} (org: {})", cleanId, organizationId);
+
+        Map<String, Object> info = new HashMap<>();
+        info.put("id", saved.getId());
+        info.put("facultyId", cleanId);
+        info.put("username", saved.getUsername());
+        info.put("email", saved.getEmail());
+        info.put("fullName", saved.getFullName());
+        info.put("department", saved.getDepartment());
+        info.put("temporaryPassword", tempPassword);
+        return info;
+    }
+
+    /**
+     * Bulk register lab faculty members from CSV (reuses StudentBulkUploadRequest row format)
+     */
+    @Transactional
+    public Map<String, Object> bulkRegisterFaculty(Long organizationId, StudentBulkUploadRequest request) {
+        List<Map<String, Object>> createdFaculty = new ArrayList<>();
+        List<String> skippedReasons = new ArrayList<>();
+
+        for (StudentBulkUploadRequest.StudentData data : request.getStudents()) {
+            try {
+                Map<String, Object> created = createFacultyMember(
+                    organizationId,
+                    data.getStudentId(),
+                    data.getEmail(),
+                    data.getFullName(),
+                    data.getDepartment(),
+                    null
+                );
+                createdFaculty.add(created);
+            } catch (Exception e) {
+                skippedReasons.add((data.getStudentId() != null ? data.getStudentId() : "row") + ": " + e.getMessage());
+            }
+        }
+
+        return Map.of(
+            "totalRequested", request.getStudents().size(),
+            "totalCreated", createdFaculty.size(),
+            "faculty", createdFaculty,
+            "skipped", skippedReasons
+        );
+    }
+
+    /**
+     * Delete a lab faculty member and detach any labs currently assigned to them
+     */
+    @Transactional
+    public void deleteOrganizationFaculty(Long organizationId, Long facultyId) {
+        User faculty = userRepository.findById(facultyId)
+            .orElseThrow(() -> new ResourceNotFoundException("Faculty", "id", facultyId));
+
+        if (faculty.getOrganization() == null || !organizationId.equals(faculty.getOrganization().getId())) {
+            throw new IllegalArgumentException("Faculty member does not belong to your organization");
+        }
+        if (faculty.getRole() != User.UserRole.FACULTY) {
+            throw new IllegalArgumentException("Target user is not a lab faculty member");
+        }
+
+        List<com.campuscompute.entity.Lab> assignedLabs = labRepository.findByFacultyId(facultyId);
+        for (com.campuscompute.entity.Lab lab : assignedLabs) {
+            lab.setFaculty(null);
+            labRepository.save(lab);
+        }
+
+        userRepository.delete(faculty);
+        log.info("Deleted faculty {} (ID: {}), detached {} lab(s)", faculty.getUsername(), facultyId, assignedLabs.size());
     }
 }

@@ -33,6 +33,11 @@ public class Lab {
     @JsonIgnore
     private Organization organization;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "faculty_id")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash", "organization"})
+    private User faculty;
+
     @Column(length = 100)
     private String building;
 

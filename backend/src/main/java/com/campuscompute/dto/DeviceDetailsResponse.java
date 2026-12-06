@@ -18,6 +18,7 @@ public class DeviceDetailsResponse {
     private Long id;
     private String deviceId;
     private String hostname;
+    private Long labId;
     private String labName;
     private String ipAddress;
     private Device.DeviceStatus status;
@@ -68,6 +69,7 @@ public class DeviceDetailsResponse {
         response.setId(device.getId());
         response.setDeviceId(device.getDeviceId());
         response.setHostname(device.getHostname());
+        response.setLabId(device.getLab() != null ? device.getLab().getId() : null);
         response.setLabName(device.getLabName());
         response.setIpAddress(device.getIpAddress());
         response.setStatus(device.getStatus());
