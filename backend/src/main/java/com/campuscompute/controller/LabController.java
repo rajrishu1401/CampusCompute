@@ -6,6 +6,9 @@ import com.campuscompute.entity.Lab;
 import com.campuscompute.service.LabService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -89,20 +92,42 @@ public class LabController {
 
     /**
      * POST /api/admin/labs
-     * Create a new lab
+     * Create a new lab and assign it to a managing lab faculty
      */
     @PostMapping
-    public ResponseEntity<ApiResponse<Lab>> createLab(@Valid @RequestBody Lab lab, HttpServletRequest request) {
-        log.info("Creating new lab: {}", lab.getName());
+    public ResponseEntity<ApiResponse<Lab>> createLab(@Valid @RequestBody CreateLabRequest body, HttpServletRequest request) {
+        log.info("Creating new lab: {} (facultyId: {})", body.getName(), body.getFacultyId());
         try {
             Long orgId = isOrgScoped(request) ? getOrgId(request) : null;
-            Lab created = labService.createLabForOrganization(lab, orgId);
+            Lab lab = new Lab();
+            lab.setName(body.getName().trim());
+            lab.setBuilding(body.getBuilding());
+            lab.setRoom(body.getRoom());
+            lab.setDepartment(body.getDepartment());
+            lab.setDescription(body.getDescription());
+            lab.setCapacity(body.getCapacity());
+            lab.setIsActive(true);
+
+            Lab created = labService.createLabForOrganization(lab, orgId, body.getFacultyId());
             return ResponseEntity
                     .status(HttpStatus.CREATED)
                     .body(ApiResponse.success("Lab created successfully", created));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
+    }
+
+    @Data
+    public static class CreateLabRequest {
+        @NotBlank(message = "Lab name is required")
+        private String name;
+        private String building;
+        private String room;
+        private String department;
+        private String description;
+        private Integer capacity;
+        @NotNull(message = "A lab faculty member must be assigned when creating a lab")
+        private Long facultyId;
     }
 
     /**

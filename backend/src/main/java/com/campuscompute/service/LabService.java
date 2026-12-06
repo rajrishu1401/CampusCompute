@@ -37,11 +37,16 @@ public class LabService {
         return createLabForOrganization(lab, null);
     }
 
-    /**
-     * Create a new lab scoped to an organization when provided
-     */
     @Transactional
     public Lab createLabForOrganization(Lab lab, Long organizationId) {
+        return createLabForOrganization(lab, organizationId, null);
+    }
+
+    /**
+     * Create a new lab scoped to an organization and assign its managing faculty
+     */
+    @Transactional
+    public Lab createLabForOrganization(Lab lab, Long organizationId, Long facultyId) {
         if (organizationId != null) {
             if (labRepository.findByNameAndOrganizationId(lab.getName(), organizationId).isPresent()) {
                 throw new IllegalArgumentException("Lab with name '" + lab.getName() + "' already exists in this organization");
@@ -53,12 +58,26 @@ public class LabService {
             throw new IllegalArgumentException("Lab with name '" + lab.getName() + "' already exists");
         }
 
+        if (facultyId != null) {
+            User faculty = userRepository.findById(facultyId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Faculty", "id", facultyId));
+            if (faculty.getRole() != User.UserRole.FACULTY) {
+                throw new IllegalArgumentException("Assigned user must be a lab faculty member");
+            }
+            if (organizationId != null && faculty.getOrganization() != null
+                    && !organizationId.equals(faculty.getOrganization().getId())) {
+                throw new IllegalArgumentException("Faculty does not belong to your organization");
+            }
+            lab.setFaculty(faculty);
+        }
+
         if (lab.getIsActive() == null) {
             lab.setIsActive(true);
         }
 
         Lab createdLab = labRepository.save(lab);
-        log.info("Created new lab: {} (ID: {}, org: {})", createdLab.getName(), createdLab.getId(), organizationId);
+        log.info("Created new lab: {} (ID: {}, org: {}, faculty: {})",
+                createdLab.getName(), createdLab.getId(), organizationId, facultyId);
         return createdLab;
     }
 

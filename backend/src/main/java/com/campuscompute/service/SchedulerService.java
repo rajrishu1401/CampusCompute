@@ -144,10 +144,21 @@ public class SchedulerService {
         if (device.getLab() == null) {
             return false;
         }
-        boolean blocked = reservationService.isLabBlockedAt(device.getLab().getId(), now);
+        com.campuscompute.entity.Lab lab = device.getLab();
+        if (!Boolean.TRUE.equals(lab.getIsActive())) {
+            log.info("Excluding device {} ({}): lab '{}' is inactive",
+                device.getId(), device.getHostname(), lab.getName());
+            return true;
+        }
+        if (lab.getFaculty() == null) {
+            log.info("Excluding device {} ({}): lab '{}' has no assigned faculty (closed for pooling)",
+                device.getId(), device.getHostname(), lab.getName());
+            return true;
+        }
+        boolean blocked = reservationService.isLabBlockedAt(lab.getId(), now);
         if (blocked) {
             log.info("Excluding device {} ({}): lab '{}' has an active class reservation",
-                device.getId(), device.getHostname(), device.getLab().getName());
+                device.getId(), device.getHostname(), lab.getName());
         }
         return blocked;
     }

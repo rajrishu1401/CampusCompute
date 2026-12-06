@@ -756,8 +756,8 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
     \item \textbf{Overview Page:} Total devices, active containers, online/offline devices, cluster utilization progress bars, per-node resource charts, and one-click CSV analytics export
     \item \textbf{Device Management:} Table with hostname, lab group assignment/unassignment, status, CPU/RAM/Disk specs, container count, last seen timestamp, two-step token modal, and actions (Assign Lab, Remove)
     \item \textbf{Lab Faculty Management:} Create individual or CSV-uploaded faculty accounts (\texttt{FACULTY} role), assign/reassign/unassign labs to faculty members, and manage credentials
-    \item \textbf{Lab \& Schedule Management:} List of labs with building/room/department metadata, assigned faculty manager, device-to-lab grouping (unassigning nodes on lab removal), and class reservation windows strictly enforced by the scheduler
-    \item \textbf{Faculty Portal (\texttt{/faculty}):} Dedicated dashboard for Lab Faculty logins showing their assigned labs, lab device health, live booking status, and add/remove reservation timetable controls that pause pooling on lab nodes during active windows
+    \item \textbf{Lab Management:} List of labs with building/room/department metadata, mandatory faculty assignment on creation, faculty transfer/removal, device-to-lab grouping (removing a lab detaches its devices and unassigns faculty), and closed status enforcement whenever a lab has no assigned faculty
+    \item \textbf{Faculty Portal (\texttt{/faculty}):} Dedicated dashboard for Lab Faculty logins showing their assigned labs, lab device health, live booking status, and add/remove reservation timetable controls that pause pooling on lab nodes during active windows (Admins do not create or modify schedules)
     \item \textbf{Enrollment Tokens:} Two-step modal generating a 10-minute single-use token on demand once node prerequisites finish installing
     \item \textbf{Bulk Upload:} CSV file upload for student registration with validation and error reporting
 \end{itemize}

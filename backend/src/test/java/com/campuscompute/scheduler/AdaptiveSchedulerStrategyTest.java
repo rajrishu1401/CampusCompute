@@ -4,6 +4,7 @@ import com.campuscompute.dto.ContainerRequest;
 import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Lab;
 import com.campuscompute.entity.Reservation;
+import com.campuscompute.entity.User;
 import com.campuscompute.service.ReservationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,13 +90,20 @@ class AdaptiveSchedulerStrategyTest {
 
     @Test
     void selectDevice_penalizesDeviceWithUpcomingLabReservation() {
+        User faculty = new User();
+        faculty.setId(99L);
+
         Lab reservedLab = new Lab();
         reservedLab.setId(10L);
         reservedLab.setName("CS Lab 1");
+        reservedLab.setIsActive(true);
+        reservedLab.setFaculty(faculty);
 
         Lab freeLab = new Lab();
         freeLab.setId(20L);
         freeLab.setName("Open Lab");
+        freeLab.setIsActive(true);
+        freeLab.setFaculty(faculty);
 
         Device reservedNode = makeDevice(1L, "reserved-pc", 8, 2, 16, 4, 20.0);
         reservedNode.setLab(reservedLab);
@@ -124,9 +132,14 @@ class AdaptiveSchedulerStrategyTest {
 
     @Test
     void selectDevice_excludesDeviceInActiveLabReservation() {
+        User faculty = new User();
+        faculty.setId(99L);
+
         Lab busyLab = new Lab();
         busyLab.setId(30L);
         busyLab.setName("OS Lab");
+        busyLab.setIsActive(true);
+        busyLab.setFaculty(faculty);
 
         Device labPc = makeDevice(1L, "lab-pc", 16, 0, 32, 0, 5.0);
         labPc.setLab(busyLab);
@@ -143,5 +156,21 @@ class AdaptiveSchedulerStrategyTest {
         Device selected = strategy.selectDevice(List.of(labPc, unassignedPc), req);
         assertNotNull(selected);
         assertEquals(2L, selected.getId());
+    }
+
+    @Test
+    void selectDevice_excludesDeviceInLabWithoutFaculty() {
+        Lab closedLab = new Lab();
+        closedLab.setId(40L);
+        closedLab.setName("Unassigned Faculty Lab");
+        closedLab.setIsActive(true);
+        closedLab.setFaculty(null); // No faculty -> closed permanently until reassigned
+
+        Device labPc = makeDevice(1L, "closed-lab-pc", 16, 0, 32, 0, 5.0);
+        labPc.setLab(closedLab);
+        labPc.setLabName(closedLab.getName());
+
+        ContainerRequest req = makeRequest(2, 4, 10);
+        assertNull(strategy.selectDevice(List.of(labPc), req));
     }
 }

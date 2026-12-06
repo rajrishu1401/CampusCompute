@@ -61,11 +61,19 @@ public class AdaptiveSchedulerStrategy implements SchedulingStrategy {
             return null;
         }
         
-        // Hard-exclude devices belonging to a lab currently in an active class reservation,
-        // then filter devices with sufficient resources
+        // Hard-exclude devices belonging to a closed lab (inactive or no assigned faculty)
+        // or a lab currently inside an active class reservation window
         LocalDateTime now = LocalDateTime.now();
         List<Device> suitableDevices = availableDevices.stream()
-            .filter(device -> device.getLab() == null || !reservationService.isLabBlockedAt(device.getLab().getId(), now))
+            .filter(device -> {
+                if (device.getLab() == null) {
+                    return true;
+                }
+                if (!Boolean.TRUE.equals(device.getLab().getIsActive()) || device.getLab().getFaculty() == null) {
+                    return false;
+                }
+                return !reservationService.isLabBlockedAt(device.getLab().getId(), now);
+            })
             .filter(device -> hasEnoughResources(device, request))
             .toList();
         

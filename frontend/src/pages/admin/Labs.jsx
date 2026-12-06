@@ -21,36 +21,21 @@ import {
   DialogContent,
   DialogActions,
   MenuItem,
-  FormControlLabel,
-  Checkbox,
-  Divider,
 } from '@mui/material';
 import {
   Add,
   Delete,
-  EventBusy,
   MeetingRoom,
   Computer,
-  Schedule,
+  SwapHoriz,
 } from '@mui/icons-material';
 import AdminLayout from '../../components/AdminLayout';
 import { organizationService } from '../../services/organization';
-
-const DAYS_OF_WEEK = [
-  { value: 0, label: 'Sunday' },
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' },
-];
 
 function Labs() {
   const [labs, setLabs] = useState([]);
   const [devices, setDevices] = useState([]);
   const [facultyList, setFacultyList] = useState([]);
-  const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -64,26 +49,16 @@ function Labs() {
     department: '',
     capacity: 30,
     description: '',
+    facultyId: '',
   });
 
   // Assign device dialog
   const [assignDialog, setAssignDialog] = useState(false);
   const [assignForm, setAssignForm] = useState({ labId: '', deviceId: '' });
 
-  // Assign faculty dialog
+  // Assign / transfer faculty dialog
   const [facultyDialog, setFacultyDialog] = useState(false);
-  const [facultyForm, setFacultyForm] = useState({ labId: '', facultyId: '' });
-
-  // Create reservation dialog
-  const [resDialog, setResDialog] = useState(false);
-  const [resForm, setResForm] = useState({
-    labId: '',
-    startTime: '',
-    endTime: '',
-    description: '',
-    recurring: false,
-    dayOfWeek: 1,
-  });
+  const [facultyForm, setFacultyForm] = useState({ labId: '', labName: '', facultyId: '' });
 
   useEffect(() => {
     fetchAll();
@@ -93,18 +68,16 @@ function Labs() {
     setLoading(true);
     setError('');
     try {
-      const [labsRes, devicesRes, facRes, resRes] = await Promise.all([
+      const [labsRes, devicesRes, facRes] = await Promise.all([
         organizationService.getLabs(),
         organizationService.getDevices(),
         organizationService.getFaculty().catch(() => ({ success: false })),
-        organizationService.getReservations(),
       ]);
       if (labsRes.success) setLabs(labsRes.data || []);
       if (devicesRes.success) setDevices(devicesRes.data || []);
       if (facRes?.success) setFacultyList(facRes.data || []);
-      if (resRes.success) setReservations(resRes.data || []);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load labs and schedules');
+      setError(err.response?.data?.message || 'Failed to load labs');
     } finally {
       setLoading(false);
     }
@@ -117,12 +90,21 @@ function Labs() {
       const payload = {
         ...labForm,
         capacity: Number(labForm.capacity) || 30,
+        facultyId: Number(labForm.facultyId),
       };
       const res = await organizationService.createLab(payload);
       if (res.success) {
-        setSuccess(`Lab "${payload.name}" created.`);
+        setSuccess(`Lab "${payload.name}" created and assigned to faculty.`);
         setLabDialog(false);
-        setLabForm({ name: '', building: '', room: '', department: '', capacity: 30, description: '' });
+        setLabForm({
+          name: '',
+          building: '',
+          room: '',
+          department: '',
+          capacity: 30,
+          description: '',
+          facultyId: '',
+        });
         fetchAll();
       } else {
         setError(res.message || 'Failed to create lab');
@@ -133,13 +115,19 @@ function Labs() {
   };
 
   const handleDeleteLab = async (lab) => {
-    if (!window.confirm(`Delete lab "${lab.name}"? Assigned devices will become unassigned.`)) return;
+    if (
+      !window.confirm(
+        `Delete lab "${lab.name}"? This removes it from its faculty manager, deletes its bookings, and unassigns all devices in this lab.`
+      )
+    ) {
+      return;
+    }
     setError('');
     setSuccess('');
     try {
       const res = await organizationService.deleteLab(lab.id);
       if (res.success) {
-        setSuccess(`Lab "${lab.name}" deleted.`);
+        setSuccess(`Lab "${lab.name}" removed. Devices detached to Unassigned.`);
         fetchAll();
       } else {
         setError(res.message || 'Failed to delete lab');
@@ -184,22 +172,31 @@ function Labs() {
     }
   };
 
-  const handleAssignFaculty = async () => {
+  const handleOpenFacultyModal = (lab) => {
+    setFacultyForm({
+      labId: lab.id,
+      labName: lab.name,
+      facultyId: lab.faculty?.id || '',
+    });
+    setFacultyDialog(true);
+  };
+
+  const handleTransferFaculty = async () => {
     if (!facultyForm.labId || !facultyForm.facultyId) return;
     setError('');
     setSuccess('');
     try {
       const res = await organizationService.assignFacultyToLab(facultyForm.labId, facultyForm.facultyId);
       if (res.success) {
-        setSuccess('Lab faculty updated successfully.');
+        setSuccess(`Updated faculty manager for "${facultyForm.labName}".`);
         setFacultyDialog(false);
-        setFacultyForm({ labId: '', facultyId: '' });
+        setFacultyForm({ labId: '', labName: '', facultyId: '' });
         fetchAll();
       } else {
-        setError(res.message || 'Failed to assign faculty');
+        setError(res.message || 'Failed to transfer lab faculty');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to assign faculty');
+      setError(err.response?.data?.message || 'Failed to transfer lab faculty');
     }
   };
 
@@ -209,56 +206,13 @@ function Labs() {
     try {
       const res = await organizationService.removeFacultyFromLab(lab.id);
       if (res.success) {
-        setSuccess(`Removed faculty manager from "${lab.name}".`);
+        setSuccess(`Removed faculty from "${lab.name}". This lab is now closed until reassigned to a faculty member.`);
         fetchAll();
       } else {
         setError(res.message || 'Failed to remove faculty');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to remove faculty');
-    }
-  };
-
-  const handleCreateReservation = async () => {
-    setError('');
-    setSuccess('');
-    try {
-      const payload = {
-        labId: Number(resForm.labId),
-        startTime: resForm.startTime,
-        endTime: resForm.endTime,
-        description: resForm.description,
-        recurring: resForm.recurring,
-        dayOfWeek: resForm.recurring ? Number(resForm.dayOfWeek) : null,
-      };
-      const res = await organizationService.createReservation(payload);
-      if (res.success) {
-        setSuccess('Class reservation added. Adaptive scheduler will protect this window.');
-        setResDialog(false);
-        setResForm({ labId: '', startTime: '', endTime: '', description: '', recurring: false, dayOfWeek: 1 });
-        fetchAll();
-      } else {
-        setError(res.message || 'Failed to create reservation');
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create reservation');
-    }
-  };
-
-  const handleDeleteReservation = async (id) => {
-    if (!window.confirm('Remove this scheduled reservation?')) return;
-    setError('');
-    setSuccess('');
-    try {
-      const res = await organizationService.deleteReservation(id);
-      if (res.success) {
-        setSuccess('Reservation removed.');
-        fetchAll();
-      } else {
-        setError(res.message || 'Failed to delete reservation');
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete reservation');
     }
   };
 
@@ -270,10 +224,10 @@ function Labs() {
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
         <Box>
           <Typography variant="h4" fontWeight="bold">
-            Labs & Class Schedules
+            Labs
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Organize campus labs, assign compute nodes, and block class timings for the Adaptive Scheduler
+            Create labs assigned to faculty, transfer labs between faculty, and group compute devices. Labs without faculty remain closed.
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
@@ -284,14 +238,6 @@ function Labs() {
             disabled={labs.length === 0 || devices.length === 0}
           >
             Assign Device
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<Schedule />}
-            onClick={() => setResDialog(true)}
-            disabled={labs.length === 0}
-          >
-            Add Class Schedule
           </Button>
           <Button
             variant="contained"
@@ -311,51 +257,50 @@ function Labs() {
           <CircularProgress />
         </Box>
       ) : (
-        <Grid container spacing={3}>
-          {/* Labs Table */}
-          <Grid item xs={12}>
-            <Paper elevation={2} sx={{ p: 2 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                <MeetingRoom color="primary" />
-                <Typography variant="h6">Campus Computer Labs ({labs.length})</Typography>
-              </Box>
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell><strong>Name</strong></TableCell>
-                      <TableCell><strong>Building / Room</strong></TableCell>
-                      <TableCell><strong>Assigned Faculty</strong></TableCell>
-                      <TableCell><strong>Assigned Devices</strong></TableCell>
-                      <TableCell><strong>Status</strong></TableCell>
-                      <TableCell align="right"><strong>Actions</strong></TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {labs.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} align="center">
-                          No labs configured yet. Click "Add Lab" to create one.
+        <Paper elevation={2} sx={{ p: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+            <MeetingRoom color="primary" />
+            <Typography variant="h6">Campus Computer Labs ({labs.length})</Typography>
+          </Box>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell><strong>Name</strong></TableCell>
+                  <TableCell><strong>Building / Room</strong></TableCell>
+                  <TableCell><strong>Assigned Faculty</strong></TableCell>
+                  <TableCell><strong>Assigned Devices</strong></TableCell>
+                  <TableCell><strong>Pooling Status</strong></TableCell>
+                  <TableCell align="right"><strong>Actions</strong></TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {labs.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center">
+                      No labs configured yet. Click "Add Lab" to create one.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  labs.map((lab) => {
+                    const assignedDevices = devicesInLab(lab.id);
+                    const hasFaculty = Boolean(lab.faculty);
+                    return (
+                      <TableRow key={lab.id}>
+                        <TableCell>
+                          <Typography fontWeight="medium">{lab.name}</Typography>
+                          {(lab.department || lab.description) && (
+                            <Typography variant="caption" color="text.secondary">
+                              {[lab.department, lab.description].filter(Boolean).join(' • ')}
+                            </Typography>
+                          )}
                         </TableCell>
-                      </TableRow>
-                    ) : (
-                      labs.map((lab) => {
-                        const assignedDevices = devicesInLab(lab.id);
-                        return (
-                        <TableRow key={lab.id}>
-                          <TableCell>
-                            <Typography fontWeight="medium">{lab.name}</Typography>
-                            {(lab.department || lab.description) && (
-                              <Typography variant="caption" color="text.secondary">
-                                {[lab.department, lab.description].filter(Boolean).join(' • ')}
-                              </Typography>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {[lab.building, lab.room].filter(Boolean).join(' / ') || '—'}
-                          </TableCell>
-                          <TableCell>
-                            {lab.faculty ? (
+                        <TableCell>
+                          {[lab.building, lab.room].filter(Boolean).join(' / ') || '—'}
+                        </TableCell>
+                        <TableCell>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            {hasFaculty ? (
                               <Chip
                                 size="small"
                                 color="secondary"
@@ -363,137 +308,75 @@ function Labs() {
                                 onDelete={() => handleRemoveFaculty(lab)}
                               />
                             ) : (
-                              <Button
-                                size="small"
-                                variant="text"
-                                disabled={facultyList.length === 0}
-                                onClick={() => {
-                                  setFacultyForm({ labId: lab.id, facultyId: '' });
-                                  setFacultyDialog(true);
-                                }}
-                              >
-                                + Assign Faculty
-                              </Button>
+                              <Chip size="small" color="error" variant="outlined" label="None (Closed)" />
                             )}
-                          </TableCell>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                              {assignedDevices.length === 0 ? (
-                                <Chip size="small" label={`0 / ${lab.capacity || '—'} PCs`} variant="outlined" />
-                              ) : (
-                                assignedDevices.map((d) => (
-                                  <Chip
-                                    key={d.id}
-                                    size="small"
-                                    color="primary"
-                                    variant="outlined"
-                                    label={d.hostname}
-                                    onDelete={() => handleUnassignDevice(d)}
-                                  />
-                                ))
-                              )}
-                            </Box>
-                          </TableCell>
-                          <TableCell>
-                            <Chip
+                            <Button
                               size="small"
-                              label={lab.isActive ? 'ACTIVE' : 'INACTIVE'}
-                              color={lab.isActive ? 'success' : 'default'}
-                            />
-                          </TableCell>
-                          <TableCell align="right">
-                            <IconButton
-                              size="small"
-                              color="error"
-                              title="Delete Lab"
-                              onClick={() => handleDeleteLab(lab)}
+                              variant="text"
+                              startIcon={<SwapHoriz fontSize="small" />}
+                              disabled={facultyList.length === 0}
+                              onClick={() => handleOpenFacultyModal(lab)}
                             >
-                              <Delete />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Grid>
-
-          {/* Reservations Table */}
-          <Grid item xs={12}>
-            <Paper elevation={2} sx={{ p: 2 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                <EventBusy color="warning" />
-                <Typography variant="h6">Upcoming Lab Reservations ({reservations.length})</Typography>
-              </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                The scheduler automatically penalizes or avoids labs with upcoming classes starting within 60 minutes.
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell><strong>Lab</strong></TableCell>
-                      <TableCell><strong>Description</strong></TableCell>
-                      <TableCell><strong>Start Time</strong></TableCell>
-                      <TableCell><strong>End Time</strong></TableCell>
-                      <TableCell><strong>Recurrence</strong></TableCell>
-                      <TableCell align="right"><strong>Actions</strong></TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {reservations.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} align="center">
-                          No class schedules reserved. All labs remain open for scheduling.
+                              {hasFaculty ? 'Transfer' : 'Assign'}
+                            </Button>
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                            {assignedDevices.length === 0 ? (
+                              <Chip size="small" label={`0 / ${lab.capacity || '—'} PCs`} variant="outlined" />
+                            ) : (
+                              assignedDevices.map((d) => (
+                                <Chip
+                                  key={d.id}
+                                  size="small"
+                                  color="primary"
+                                  variant="outlined"
+                                  label={d.hostname}
+                                  onDelete={() => handleUnassignDevice(d)}
+                                />
+                              ))
+                            )}
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          {!hasFaculty ? (
+                            <Chip size="small" color="error" label="CLOSED (No Faculty)" />
+                          ) : lab.isActive ? (
+                            <Chip size="small" color="success" label="OPEN (Managed)" />
+                          ) : (
+                            <Chip size="small" label="INACTIVE" />
+                          )}
+                        </TableCell>
+                        <TableCell align="right">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            title="Delete Lab"
+                            onClick={() => handleDeleteLab(lab)}
+                          >
+                            <Delete />
+                          </IconButton>
                         </TableCell>
                       </TableRow>
-                    ) : (
-                      reservations.map((res) => (
-                        <TableRow key={res.id}>
-                          <TableCell><strong>{res.labName}</strong></TableCell>
-                          <TableCell>{res.description || 'Reserved Class Session'}</TableCell>
-                          <TableCell>{new Date(res.startTime).toLocaleString()}</TableCell>
-                          <TableCell>{new Date(res.endTime).toLocaleString()}</TableCell>
-                          <TableCell>
-                            {res.recurring ? (
-                              <Chip
-                                size="small"
-                                color="info"
-                                label={`Weekly (${DAYS_OF_WEEK.find((d) => d.value === res.dayOfWeek)?.label || 'N/A'})`}
-                              />
-                            ) : (
-                              <Chip size="small" label="One-time" variant="outlined" />
-                            )}
-                          </TableCell>
-                          <TableCell align="right">
-                            <IconButton
-                              size="small"
-                              color="error"
-                              title="Delete Reservation"
-                              onClick={() => handleDeleteReservation(res.id)}
-                            >
-                              <Delete />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Grid>
-        </Grid>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
       )}
 
       {/* Create Lab Dialog */}
       <Dialog open={labDialog} onClose={() => setLabDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Create Computer Lab</DialogTitle>
         <DialogContent>
+          {facultyList.length === 0 && (
+            <Alert severity="warning" sx={{ mt: 1, mb: 1.5 }}>
+              You must create at least one Lab Faculty account first before creating a lab.
+            </Alert>
+          )}
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
               <TextField
@@ -504,6 +387,23 @@ function Labs() {
                 value={labForm.name}
                 onChange={(e) => setLabForm({ ...labForm, name: e.target.value })}
               />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                select
+                fullWidth
+                required
+                label="Assign Managing Lab Faculty"
+                value={labForm.facultyId}
+                onChange={(e) => setLabForm({ ...labForm, facultyId: e.target.value })}
+                helperText="Faculty controls this lab's class timetable. Labs without faculty remain closed."
+              >
+                {facultyList.map((f) => (
+                  <MenuItem key={f.id} value={f.id}>
+                    {f.fullName || f.username} ({f.email})
+                  </MenuItem>
+                ))}
+              </TextField>
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
@@ -556,7 +456,11 @@ function Labs() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setLabDialog(false)}>Cancel</Button>
-          <Button variant="contained" onClick={handleCreateLab} disabled={!labForm.name.trim()}>
+          <Button
+            variant="contained"
+            onClick={handleCreateLab}
+            disabled={!labForm.name.trim() || !labForm.facultyId}
+          >
             Create Lab
           </Button>
         </DialogActions>
@@ -577,7 +481,7 @@ function Labs() {
               >
                 {labs.map((l) => (
                   <MenuItem key={l.id} value={l.id}>
-                    {l.name} ({l.building || 'Campus'})
+                    {l.name} ({l.faculty ? `Faculty: ${l.faculty.fullName || l.faculty.username}` : 'Closed - No Faculty'})
                   </MenuItem>
                 ))}
               </TextField>
@@ -611,126 +515,35 @@ function Labs() {
         </DialogActions>
       </Dialog>
 
-      {/* Assign Faculty Dialog */}
+      {/* Assign / Transfer Faculty Dialog */}
       <Dialog open={facultyDialog} onClose={() => setFacultyDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Assign Lab Faculty</DialogTitle>
+        <DialogTitle>Transfer / Assign Faculty for {facultyForm.labName}</DialogTitle>
         <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 0.5 }}>
-            <Grid item xs={12}>
-              <TextField
-                select
-                fullWidth
-                label="Select Faculty Member"
-                value={facultyForm.facultyId}
-                onChange={(e) => setFacultyForm({ ...facultyForm, facultyId: e.target.value })}
-              >
-                {facultyList.map((f) => (
-                  <MenuItem key={f.id} value={f.id}>
-                    {f.fullName || f.username} ({f.email})
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-          </Grid>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Only the selected lab faculty will be able to manage timetable bookings for this lab.
+          </Typography>
+          <TextField
+            select
+            fullWidth
+            label="Select Faculty Member"
+            value={facultyForm.facultyId}
+            onChange={(e) => setFacultyForm({ ...facultyForm, facultyId: e.target.value })}
+          >
+            {facultyList.map((f) => (
+              <MenuItem key={f.id} value={f.id}>
+                {f.fullName || f.username} ({f.email})
+              </MenuItem>
+            ))}
+          </TextField>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setFacultyDialog(false)}>Cancel</Button>
           <Button
             variant="contained"
-            onClick={handleAssignFaculty}
+            onClick={handleTransferFaculty}
             disabled={!facultyForm.labId || !facultyForm.facultyId}
           >
-            Assign Faculty
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Create Reservation Dialog */}
-      <Dialog open={resDialog} onClose={() => setResDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Add Lab Class Reservation</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 0.5 }}>
-            <Grid item xs={12}>
-              <TextField
-                select
-                fullWidth
-                required
-                label="Lab"
-                value={resForm.labId}
-                onChange={(e) => setResForm({ ...resForm, labId: e.target.value })}
-              >
-                {labs.map((l) => (
-                  <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                required
-                type="datetime-local"
-                label="Start Time"
-                InputLabelProps={{ shrink: true }}
-                value={resForm.startTime}
-                onChange={(e) => setResForm({ ...resForm, startTime: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                required
-                type="datetime-local"
-                label="End Time"
-                InputLabelProps={{ shrink: true }}
-                value={resForm.endTime}
-                onChange={(e) => setResForm({ ...resForm, endTime: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Class / Session Description"
-                placeholder="e.g., CS401 Distributed Systems Practical"
-                value={resForm.description}
-                onChange={(e) => setResForm({ ...resForm, description: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={resForm.recurring}
-                    onChange={(e) => setResForm({ ...resForm, recurring: e.target.checked })}
-                  />
-                }
-                label="Repeat Weekly"
-              />
-            </Grid>
-            {resForm.recurring && (
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Day of Week"
-                  value={resForm.dayOfWeek}
-                  onChange={(e) => setResForm({ ...resForm, dayOfWeek: e.target.value })}
-                >
-                  {DAYS_OF_WEEK.map((d) => (
-                    <MenuItem key={d.value} value={d.value}>{d.label}</MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-            )}
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setResDialog(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handleCreateReservation}
-            disabled={!resForm.labId || !resForm.startTime || !resForm.endTime}
-          >
-            Save Schedule
+            Save Assignment
           </Button>
         </DialogActions>
       </Dialog>
