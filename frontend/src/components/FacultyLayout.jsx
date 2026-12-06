@@ -19,7 +19,7 @@ import {
   MenuItem,
   Divider,
 } from '@mui/material';
-import { Menu as MenuIcon, MeetingRoom, Logout } from '@mui/icons-material';
+import { Menu as MenuIcon, MeetingRoom, CloudQueue, Logout } from '@mui/icons-material';
 import { logout } from '../store/authSlice';
 
 const drawerWidth = 240;
@@ -43,6 +43,7 @@ function FacultyLayout({ children }) {
 
   const menuItems = [
     { text: 'My Labs & Schedules', icon: <MeetingRoom />, path: '/faculty' },
+    { text: 'Lab Containers', icon: <CloudQueue />, path: '/faculty/containers' },
   ];
 
   const drawer = (

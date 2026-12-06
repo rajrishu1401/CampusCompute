@@ -18,6 +18,7 @@ import AdminContainers from './pages/admin/Containers';
 
 // Faculty Pages
 import FacultyDashboard from './pages/faculty/Dashboard';
+import FacultyContainers from './pages/faculty/Containers';
 
 // Student Pages
 import StudentDashboard from './pages/student/Dashboard';
@@ -124,6 +125,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['FACULTY']}>
                 <FacultyDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/faculty/containers"
+            element={
+              <ProtectedRoute allowedRoles={['FACULTY']}>
+                <FacultyContainers />
               </ProtectedRoute>
             }
           />

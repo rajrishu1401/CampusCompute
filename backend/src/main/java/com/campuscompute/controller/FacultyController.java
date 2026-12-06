@@ -1,12 +1,14 @@
 package com.campuscompute.controller;
 
 import com.campuscompute.dto.ApiResponse;
+import com.campuscompute.entity.Container;
 import com.campuscompute.entity.Device;
 import com.campuscompute.entity.Lab;
 import com.campuscompute.entity.Reservation;
 import com.campuscompute.exception.InvalidReservationException;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.LabRepository;
+import com.campuscompute.service.ContainerService;
 import com.campuscompute.service.LabService;
 import com.campuscompute.service.ReservationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +41,7 @@ public class FacultyController {
     private final DeviceRepository deviceRepository;
     private final LabService labService;
     private final ReservationService reservationService;
+    private final ContainerService containerService;
 
     /**
      * GET /api/faculty/labs
@@ -147,5 +150,69 @@ public class FacultyController {
 
         reservationService.deleteReservation(id);
         return ResponseEntity.ok(ApiResponse.success("Reservation removed", null));
+    }
+
+    /**
+     * GET /api/faculty/containers
+     * List containers running or created on devices belonging to labs assigned to this faculty member.
+     */
+    @GetMapping("/containers")
+    public ResponseEntity<ApiResponse<List<Container>>> getAssignedLabContainers(HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        return ResponseEntity.ok(ApiResponse.success(containerService.getContainersForFacultyLabs(userId)));
+    }
+
+    /**
+     * POST /api/faculty/containers/{id}/stop
+     * Stop a running container hosted on one of this faculty member's lab devices.
+     */
+    @PostMapping("/containers/{id}/stop")
+    public ResponseEntity<ApiResponse<Container>> stopAssignedLabContainer(
+            @PathVariable Long id,
+            HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        Long orgId = (Long) request.getAttribute("organizationId");
+
+        try {
+            Container container = containerService.getContainerByIdWithRelationships(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found: " + id));
+            if (!containerService.hasAccess(container, userId, role != null ? role : "FACULTY", orgId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("Container does not belong to any device in your assigned labs"));
+            }
+
+            Container stopped = containerService.stopContainer(id);
+            return ResponseEntity.ok(ApiResponse.success("Container stopped successfully", stopped));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * DELETE /api/faculty/containers/{id}
+     * Delete a container hosted on one of this faculty member's lab devices.
+     */
+    @DeleteMapping("/containers/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteAssignedLabContainer(
+            @PathVariable Long id,
+            HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        Long orgId = (Long) request.getAttribute("organizationId");
+
+        try {
+            Container container = containerService.getContainerByIdWithRelationships(id)
+                .orElseThrow(() -> new IllegalArgumentException("Container not found: " + id));
+            if (!containerService.hasAccess(container, userId, role != null ? role : "FACULTY", orgId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("Container does not belong to any device in your assigned labs"));
+            }
+
+            containerService.deleteContainer(id);
+            return ResponseEntity.ok(ApiResponse.success("Container deleted successfully", null));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
     }
 }

@@ -758,7 +758,7 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
     \item \textbf{Device Management:} Table with hostname, lab group assignment/unassignment, status, CPU/RAM/Disk specs, container count, last seen timestamp, two-step token modal, and actions (Assign Lab, Remove)
     \item \textbf{Lab Faculty Management:} Create individual or CSV-uploaded faculty accounts (\texttt{FACULTY} role), assign/reassign/unassign labs to faculty members, and manage credentials
     \item \textbf{Lab Management:} List of labs with building/room/department metadata, mandatory faculty assignment on creation, faculty transfer/removal, device-to-lab grouping (removing a lab detaches its devices and unassigns faculty), and closed status enforcement whenever a lab has no assigned faculty
-    \item \textbf{Faculty Portal (\texttt{/faculty}):} Dedicated dashboard for Lab Faculty logins showing their assigned labs, lab device health, live booking status, and add/remove reservation timetable controls that pause pooling on lab nodes during active windows (Admins do not create or modify schedules)
+    \item \textbf{Faculty Portal (\texttt{/faculty} \& \texttt{/faculty/containers}):} Dedicated portal for Lab Faculty logins showing assigned labs, lab device health, live booking status, add/remove timetable controls, and scoped container management (monitor, stop, and delete containers executing on devices within their own assigned labs)
     \item \textbf{Enrollment Tokens:} Two-step modal generating a 10-minute single-use token on demand once node prerequisites finish installing
     \item \textbf{Bulk Upload:} CSV file upload for student registration with validation and error reporting
 \end{itemize}
@@ -817,6 +817,9 @@ GET    /api/admin/reservations          - List class schedule reservations
 GET    /api/faculty/labs                - Faculty's assigned labs & lock status
 POST   /api/faculty/reservations        - Book lab time window (blocks nodes)
 DELETE /api/faculty/reservations/{id}   - Cancel lab timetable booking
+GET    /api/faculty/containers          - List containers running on assigned lab devices
+POST   /api/faculty/containers/{id}/stop- Stop container on assigned lab device
+DELETE /api/faculty/containers/{id}     - Delete container on assigned lab device
 POST   /api/organizations/devices/token - Generate 10-min enrollment token
 \end{verbatim}
 

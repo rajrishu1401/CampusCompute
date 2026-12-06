@@ -6,6 +6,7 @@ import com.campuscompute.dto.LoginRequest;
 import com.campuscompute.dto.LoginResponse;
 import com.campuscompute.entity.Container;
 import com.campuscompute.entity.Device;
+import com.campuscompute.entity.Lab;
 import com.campuscompute.entity.Organization;
 import com.campuscompute.entity.User;
 import com.campuscompute.repository.ContainerRepository;
@@ -82,8 +83,16 @@ class AuthRateLimiterAndAccessTest {
         owner.setId(5L);
         owner.setOrganization(org1);
 
+        User labFaculty = new User();
+        labFaculty.setId(77L);
+
+        Lab lab = new Lab();
+        lab.setId(10L);
+        lab.setFaculty(labFaculty);
+
         Device dev = new Device();
         dev.setOrganization(org1);
+        dev.setLab(lab);
 
         Container container = new Container();
         container.setId(9L);
@@ -94,6 +103,8 @@ class AuthRateLimiterAndAccessTest {
         assertFalse(service.hasAccess(container, 6L, "STUDENT", 100L));
         assertTrue(service.hasAccess(container, 99L, "ORG_ADMIN", 100L));
         assertFalse(service.hasAccess(container, 99L, "ORG_ADMIN", 200L));
+        assertTrue(service.hasAccess(container, 77L, "FACULTY", 100L));
+        assertFalse(service.hasAccess(container, 88L, "FACULTY", 100L));
         assertTrue(service.hasAccess(container, 1L, "ROOT", null));
     }
 

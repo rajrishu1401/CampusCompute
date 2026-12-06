@@ -204,6 +204,19 @@ public interface ContainerRepository extends JpaRepository<Container, Long> {
     List<Container> findByOrganizationIdWithDetails(@Param("organizationId") Long organizationId);
 
     /**
+     * Find containers running/created on devices belonging to labs managed by a specific faculty member
+     */
+    @Query("SELECT c FROM Container c " +
+           "LEFT JOIN FETCH c.device d " +
+           "LEFT JOIN FETCH d.lab l " +
+           "LEFT JOIN FETCH l.faculty f " +
+           "LEFT JOIN FETCH c.user u " +
+           "LEFT JOIN FETCH u.organization " +
+           "WHERE l.faculty.id = :facultyId " +
+           "ORDER BY c.createdAt DESC")
+    List<Container> findByDeviceLabFacultyIdWithDetails(@Param("facultyId") Long facultyId);
+
+    /**
      * Find containers by organization and status
      */
     @Query("SELECT c FROM Container c WHERE " +

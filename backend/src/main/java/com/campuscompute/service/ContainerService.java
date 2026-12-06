@@ -729,7 +729,15 @@ public class ContainerService {
     }
 
     /**
-     * Shared ownership / organization-admin access check for REST & WebSocket handlers.
+     * Get all containers executing on devices inside labs assigned to a specific faculty member
+     */
+    @Transactional(readOnly = true)
+    public List<Container> getContainersForFacultyLabs(Long facultyId) {
+        return containerRepository.findByDeviceLabFacultyIdWithDetails(facultyId);
+    }
+
+    /**
+     * Shared ownership / organization-admin / lab-faculty access check for REST & WebSocket handlers.
      */
     public boolean hasAccess(Container container, Long userId, String role, Long organizationId) {
         if (container == null) {
@@ -747,6 +755,13 @@ public class ContainerService {
             }
             if (container.getDevice() != null && container.getDevice().getOrganization() != null) {
                 return organizationId.equals(container.getDevice().getOrganization().getId());
+            }
+        }
+        if ("FACULTY".equalsIgnoreCase(role) && userId != null) {
+            if (container.getDevice() != null
+                    && container.getDevice().getLab() != null
+                    && container.getDevice().getLab().getFaculty() != null) {
+                return userId.equals(container.getDevice().getLab().getFaculty().getId());
             }
         }
         return false;
