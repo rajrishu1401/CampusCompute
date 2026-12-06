@@ -72,7 +72,7 @@ public class AdaptiveSchedulerStrategy implements SchedulingStrategy {
                 if (!Boolean.TRUE.equals(device.getLab().getIsActive()) || device.getLab().getFaculty() == null) {
                     return false;
                 }
-                return !reservationService.isLabBlockedAt(device.getLab().getId(), now);
+                return !reservationService.isLabBlockedNow(device.getLab().getId());
             })
             .filter(device -> hasEnoughResources(device, request))
             .toList();
@@ -214,7 +214,9 @@ public class AdaptiveSchedulerStrategy implements SchedulingStrategy {
         }
         
         Reservation reservation = nextReservation;
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = (reservation.getTimeZone() != null && !reservation.getTimeZone().isBlank())
+            ? LocalDateTime.now(java.time.ZoneId.of(reservation.getTimeZone()))
+            : LocalDateTime.now();
         LocalDateTime reservationStart = reservation.getStartTime();
         
         // Calculate time until reservation starts

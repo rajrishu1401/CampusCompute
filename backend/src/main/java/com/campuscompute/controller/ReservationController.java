@@ -82,5 +82,6 @@ public class ReservationController {
         private String description;
         private Boolean recurring = false;
         private Integer dayOfWeek;
+        private String timeZone;
     }
 }

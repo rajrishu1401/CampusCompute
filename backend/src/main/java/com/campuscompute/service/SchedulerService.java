@@ -159,7 +159,7 @@ public class SchedulerService {
         if (lab.getFaculty() == null) {
             return "Lab '" + lab.getName() + "' has no assigned faculty (closed for resource pooling)";
         }
-        if (reservationService.isLabBlockedAt(lab.getId(), now)) {
+        if (reservationService.isLabBlockedNow(lab.getId())) {
             return "Lab '" + lab.getName() + "' is currently booked by a class reservation";
         }
         return null;

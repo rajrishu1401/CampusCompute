@@ -48,6 +48,9 @@ public class Reservation {
     @Column(length = 200)
     private String description;
 
+    @Column(length = 64)
+    private String timeZone = "Asia/Kolkata"; // IANA timezone of startTime/endTime (e.g. Asia/Kolkata)
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

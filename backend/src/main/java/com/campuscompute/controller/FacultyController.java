@@ -74,7 +74,7 @@ public class FacultyController {
             item.put("description", lab.getDescription());
             item.put("capacity", lab.getCapacity());
             item.put("isActive", lab.getIsActive());
-            item.put("currentlyBlocked", reservationService.isLabBlockedAt(lab.getId(), now));
+            item.put("currentlyBlocked", reservationService.isLabBlockedNow(lab.getId()));
             item.put("deviceCount", devices.size());
             item.put("devices", deviceSummaries);
             result.add(item);
@@ -117,6 +117,9 @@ public class FacultyController {
             reservation.setDescription(body.getDescription());
             reservation.setRecurring(Boolean.TRUE.equals(body.getRecurring()));
             reservation.setDayOfWeek(body.getDayOfWeek());
+            if (body.getTimeZone() != null && !body.getTimeZone().isBlank()) {
+                reservation.setTimeZone(body.getTimeZone().trim());
+            }
 
             Reservation created = reservationService.createReservation(reservation);
             return ResponseEntity.status(HttpStatus.CREATED)

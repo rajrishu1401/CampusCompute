@@ -7,10 +7,13 @@ import com.campuscompute.exception.ResourceNotFoundException;
 import com.campuscompute.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -24,17 +27,38 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final LabService labService;
 
+    @Value("${app.default-timezone:Asia/Kolkata}")
+    private String defaultTimeZone = "Asia/Kolkata";
+
+    public ZoneId resolveZone(String tz) {
+        String candidate = (tz != null && !tz.isBlank()) ? tz.trim() : defaultTimeZone;
+        if (candidate == null || candidate.isBlank()) {
+            candidate = "Asia/Kolkata";
+        }
+        try {
+            return ZoneId.of(candidate);
+        } catch (Exception e) {
+            return ZoneId.of("Asia/Kolkata");
+        }
+    }
+
     /**
      * Create a new reservation
      */
     @Transactional
     public Reservation createReservation(Reservation reservation) {
-        // Validate reservation times
+        // Normalize timezone
+        ZoneId zone = resolveZone(reservation.getTimeZone());
+        if (reservation.getTimeZone() == null || reservation.getTimeZone().isBlank()) {
+            reservation.setTimeZone(zone.getId());
+        }
+
+        // Validate reservation times against the reservation's local timezone clock
         if (reservation.getStartTime().isAfter(reservation.getEndTime())) {
             throw new InvalidReservationException("Start time must be before end time");
         }
 
-        if (reservation.getStartTime().isBefore(LocalDateTime.now().minusMinutes(5))) {
+        if (reservation.getStartTime().isBefore(LocalDateTime.now(zone).minusMinutes(5))) {
             throw new InvalidReservationException("Cannot create reservation in the past");
         }
 
@@ -187,32 +211,55 @@ public class ReservationService {
     }
 
     /**
-     * Check if a lab is currently inside a booked reservation window (blocks resource allocation)
+     * Check if a lab is blocked right now according to each reservation's IANA timezone.
+     * Ensures cloud servers running in UTC evaluate local lab bookings accurately.
+     */
+    public boolean isLabBlockedNow(Long labId) {
+        return isLabBlockedAtInstant(labId, Instant.now());
+    }
+
+    public boolean isLabBlockedAtInstant(Long labId, Instant instant) {
+        if (labId == null || instant == null) {
+            return false;
+        }
+        List<Reservation> labReservations = reservationRepository.findByLabId(labId);
+        for (Reservation r : labReservations) {
+            LocalDateTime localNow = LocalDateTime.ofInstant(instant, resolveZone(r.getTimeZone()));
+            if (matchesReservationWindow(r, localNow)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Check if a lab is blocked at an explicit wall-clock LocalDateTime
      */
     public boolean isLabBlockedAt(Long labId, LocalDateTime checkTime) {
         if (labId == null || checkTime == null) {
             return false;
         }
         List<Reservation> labReservations = reservationRepository.findByLabId(labId);
-        int dayVal = checkTime.getDayOfWeek().getValue() % 7; // 0=Sunday..6=Saturday
-        java.time.LocalTime checkLocalTime = checkTime.toLocalTime();
-
         for (Reservation r : labReservations) {
-            if (Boolean.TRUE.equals(r.getRecurring())) {
-                if (r.getDayOfWeek() != null && r.getDayOfWeek().equals(dayVal)) {
-                    java.time.LocalTime startT = r.getStartTime().toLocalTime();
-                    java.time.LocalTime endT = r.getEndTime().toLocalTime();
-                    if (!checkLocalTime.isBefore(startT) && checkLocalTime.isBefore(endT)) {
-                        return true;
-                    }
-                }
-            } else {
-                if (!checkTime.isBefore(r.getStartTime()) && checkTime.isBefore(r.getEndTime())) {
-                    return true;
-                }
+            if (matchesReservationWindow(r, checkTime)) {
+                return true;
             }
         }
         return false;
+    }
+
+    private boolean matchesReservationWindow(Reservation r, LocalDateTime checkTime) {
+        if (Boolean.TRUE.equals(r.getRecurring())) {
+            int dayVal = checkTime.getDayOfWeek().getValue() % 7; // 0=Sunday..6=Saturday
+            if (r.getDayOfWeek() != null && r.getDayOfWeek().equals(dayVal)) {
+                java.time.LocalTime checkLocalTime = checkTime.toLocalTime();
+                java.time.LocalTime startT = r.getStartTime().toLocalTime();
+                java.time.LocalTime endT = r.getEndTime().toLocalTime();
+                return !checkLocalTime.isBefore(startT) && checkLocalTime.isBefore(endT);
+            }
+            return false;
+        }
+        return !checkTime.isBefore(r.getStartTime()) && checkTime.isBefore(r.getEndTime());
     }
 
     /**

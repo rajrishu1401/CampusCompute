@@ -147,7 +147,7 @@ class AdaptiveSchedulerStrategyTest {
 
         Device unassignedPc = makeDevice(2L, "pool-pc", 4, 0, 8, 0, 20.0);
 
-        when(reservationService.isLabBlockedAt(eq(30L), any(LocalDateTime.class))).thenReturn(true);
+        when(reservationService.isLabBlockedNow(30L)).thenReturn(true);
 
         ContainerRequest req = makeRequest(2, 4, 10);
         // Only the lab device fails hard block when alone

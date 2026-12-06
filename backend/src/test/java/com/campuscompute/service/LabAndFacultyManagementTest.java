@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.socket.WebSocketSession;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +63,24 @@ class LabAndFacultyManagementTest {
         assertTrue(reservationService.isLabBlockedAt(5L, mondayTenAm));
         assertFalse(reservationService.isLabBlockedAt(5L, LocalDateTime.of(2026, 12, 7, 12, 15)));
         assertTrue(reservationService.isLabBlockedAt(5L, LocalDateTime.of(2026, 12, 8, 9, 30))); // Tuesday recurring
+    }
+
+    @Test
+    void isLabBlockedAtInstant_respectsReservationTimezoneOnUtcServer() {
+        Reservation istBooking = new Reservation();
+        istBooking.setRecurring(false);
+        istBooking.setStartTime(LocalDateTime.of(2026, 12, 6, 18, 0));
+        istBooking.setEndTime(LocalDateTime.of(2026, 12, 6, 19, 0));
+        istBooking.setTimeZone("Asia/Kolkata");
+
+        when(reservationRepository.findByLabId(8L)).thenReturn(List.of(istBooking));
+
+        // 12:35 UTC == 18:05 IST -> MUST be blocked
+        assertTrue(reservationService.isLabBlockedAtInstant(8L, Instant.parse("2026-12-06T12:35:00Z")));
+        // 12:15 UTC == 17:45 IST -> NOT blocked yet
+        assertFalse(reservationService.isLabBlockedAtInstant(8L, Instant.parse("2026-12-06T12:15:00Z")));
+        // 13:35 UTC == 19:05 IST -> ENDED, NOT blocked
+        assertFalse(reservationService.isLabBlockedAtInstant(8L, Instant.parse("2026-12-06T13:35:00Z")));
     }
 
     @Test

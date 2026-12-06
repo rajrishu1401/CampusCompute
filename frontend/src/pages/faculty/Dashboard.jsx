@@ -113,6 +113,7 @@ function Dashboard() {
         description: resForm.description,
         recurring: resForm.recurring,
         dayOfWeek: resForm.recurring ? Number(resForm.dayOfWeek) : null,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
       };
       const res = await facultyService.createReservation(payload);
       if (res.success) {
