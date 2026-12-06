@@ -27,6 +27,7 @@ class DockerManager:
         self.client: Optional[docker.DockerClient] = None
         self.api_client: Optional[docker.APIClient] = None
         self._last_start_attempt = 0.0
+        self._unhealthy_since: Optional[float] = None
         
         if not self._connect():
             logger.warning("Docker daemon not reachable on startup; triggering auto-start...")
@@ -47,6 +48,7 @@ class DockerManager:
                 self.client = client
                 self.api_client = docker.APIClient(base_url=url, timeout=10)
                 self.socket_url = url
+                self._unhealthy_since = None
                 logger.info(f"Docker client connected successfully ({url})")
                 return True
             except Exception:
@@ -57,6 +59,7 @@ class DockerManager:
             client.ping()
             self.client = client
             self.api_client = client.api
+            self._unhealthy_since = None
             logger.info("Docker client connected via environment defaults")
             return True
         except Exception as e:
@@ -70,6 +73,7 @@ class DockerManager:
         if self.client is not None:
             try:
                 self.client.ping()
+                self._unhealthy_since = None
                 return True
             except Exception:
                 self.client = None
@@ -77,12 +81,12 @@ class DockerManager:
         return self._connect()
 
     def _is_docker_desktop_process_running(self) -> bool:
-        """Check if Docker Desktop.exe is already running on Windows"""
+        """Check if Docker Desktop.exe is running in an interactive user session on Windows"""
         if sys.platform != "win32":
             return False
         try:
             res = subprocess.run(
-                ["tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe"],
+                ["tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe", "/FI", "SESSION gt 0"],
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -92,18 +96,114 @@ class DockerManager:
         except Exception:
             return False
 
+    def _cleanup_poisoned_docker_processes(self, include_interactive: bool = False):
+        """
+        Terminate any Session-0 Docker Desktop processes (which cannot launch WSL2 and block
+        Docker named pipes), or all stuck Docker Desktop processes if recovery timed out.
+        """
+        if sys.platform != "win32":
+            return
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        targets = ("Docker Desktop.exe", "com.docker.backend.exe")
+        for img in targets:
+            cmd = ["taskkill", "/F", "/IM", img] if include_interactive else [
+                "taskkill", "/F", "/FI", "SESSION eq 0", "/IM", img
+            ]
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10, creationflags=no_window)
+                if res.returncode == 0 and "SUCCESS" in (res.stdout or ""):
+                    logger.warning(f"Cleaned up stuck Docker process ({'all' if include_interactive else 'Session 0'}): {img}")
+            except Exception:
+                pass
+
+    def _find_docker_desktop_exe(self) -> Optional[Path]:
+        docker_exe_candidates = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe",
+            Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe"),
+        ]
+        docker_which = shutil.which("Docker Desktop.exe")
+        if docker_which:
+            docker_exe_candidates.insert(0, Path(docker_which))
+        for exe_path in docker_exe_candidates:
+            if exe_path.exists():
+                return exe_path
+        return None
+
+    def _ensure_windows_docker_task(self):
+        """Ensure CampusComputeStartDocker exists and can start/run even when on battery power."""
+        if sys.platform != "win32":
+            return
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        exe_path = self._find_docker_desktop_exe()
+        if not exe_path:
+            return
+        try:
+            # Ensure com.docker.service starts automatically at boot
+            subprocess.run(
+                ["sc", "config", "com.docker.service", "start=", "auto"],
+                capture_output=True,
+                timeout=10,
+                creationflags=no_window
+            )
+        except Exception:
+            pass
+
+        # Update/fix battery power settings cleanly via ScheduledTasks PowerShell module
+        ps_script = (
+            "$t = Get-ScheduledTask -TaskName 'CampusComputeStartDocker' -ErrorAction SilentlyContinue; "
+            "if ($t) { "
+            "  if ($t.Settings.DisallowStartIfOnBatteries -or $t.Settings.StopIfGoingOnBatteries) { "
+            "    $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+            "      -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable; "
+            "    Set-ScheduledTask -TaskName 'CampusComputeStartDocker' -Settings $s | Out-Null "
+            "  } "
+            "} else { "
+            "  $user = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName; "
+            "  if ($user) { "
+            f"    $a = New-ScheduledTaskAction -Execute '{str(exe_path)}'; "
+            "    $tr = New-ScheduledTaskTrigger -AtLogOn -User $user; "
+            "    $p = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive; "
+            "    $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+            "      -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable; "
+            "    Register-ScheduledTask -TaskName 'CampusComputeStartDocker' -Action $a -Trigger $tr "
+            "      -Principal $p -Settings $s -Force | Out-Null "
+            "  } "
+            "}"
+        )
+        try:
+            subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+                capture_output=True,
+                timeout=15,
+                creationflags=no_window
+            )
+        except Exception as e:
+            logger.debug(f"Could not update CampusComputeStartDocker task: {e}")
+
     def start_docker_daemon(self) -> bool:
         """Attempt to start Docker Desktop (Windows) or dockerd (Linux)"""
         now = time.time()
-        if now - self._last_start_attempt < 30:
+        if self._unhealthy_since is None:
+            self._unhealthy_since = now
+
+        # Respect a 60s boot cooldown unless Docker Desktop is stuck for > 180s
+        stuck_long = (now - self._unhealthy_since) > 180
+        if (now - self._last_start_attempt) < 60 and not stuck_long:
             return False
         self._last_start_attempt = now
 
         if sys.platform == "win32":
             started_any = False
             no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            running_as_service = os.environ.get("CAMPUSCOMPUTE_SERVICE") == "1"
 
-            # 1. Ensure Docker Windows service is running
+            # Always kill any Session-0 Docker Desktop processes first (Session 0 cannot run WSL2
+            # and holds named pipe locks that make interactive Docker Desktop fail to start).
+            self._cleanup_poisoned_docker_processes(include_interactive=stuck_long)
+            if stuck_long:
+                self._unhealthy_since = now
+
+            # Ensure Docker Windows service is configured & running
             try:
                 subprocess.run(
                     ["sc", "start", "com.docker.service"],
@@ -114,33 +214,30 @@ class DockerManager:
             except Exception as e:
                 logger.debug(f"sc start com.docker.service failed: {e}")
 
-            # 2. If running as a Session-0 service, trigger interactive scheduled task first
-            try:
-                res = subprocess.run(
-                    ["schtasks", "/run", "/tn", "CampusComputeStartDocker"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                    creationflags=no_window
-                )
-                if res.returncode == 0:
-                    logger.info("Triggered CampusComputeStartDocker scheduled task to start Docker Desktop")
-                    started_any = True
-            except Exception:
-                pass
+            self._ensure_windows_docker_task()
 
-            # 3. Launch Docker Desktop executable directly if not already running
+            # Trigger Docker Desktop in the active interactive user session (never in Session 0!)
             if not self._is_docker_desktop_process_running():
-                docker_exe_candidates = [
-                    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe",
-                    Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe"),
-                ]
-                docker_which = shutil.which("Docker Desktop.exe")
-                if docker_which:
-                    docker_exe_candidates.insert(0, Path(docker_which))
+                try:
+                    res = subprocess.run(
+                        ["schtasks", "/run", "/tn", "CampusComputeStartDocker"],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        creationflags=no_window
+                    )
+                    if res.returncode == 0:
+                        logger.info("Triggered CampusComputeStartDocker scheduled task to start Docker Desktop")
+                        started_any = True
+                    else:
+                        logger.debug(f"CampusComputeStartDocker did not launch yet: {(res.stderr or res.stdout or '').strip()}")
+                except Exception as e:
+                    logger.debug(f"Failed running CampusComputeStartDocker: {e}")
 
-                for exe_path in docker_exe_candidates:
-                    if exe_path.exists():
+                # Only launch Docker Desktop directly when running in an interactive user session, NEVER Session 0
+                if not started_any and not running_as_service:
+                    exe_path = self._find_docker_desktop_exe()
+                    if exe_path:
                         try:
                             logger.info(f"Starting Docker Desktop: {exe_path}")
                             subprocess.Popen(
@@ -148,11 +245,10 @@ class DockerManager:
                                 creationflags=subprocess.DETACHED_PROCESS | no_window
                             )
                             started_any = True
-                            break
                         except Exception as e:
                             logger.error(f"Failed to launch Docker Desktop: {e}")
             else:
-                logger.info("Docker Desktop process is running; waiting for engine pipe to initialize...")
+                logger.info("Docker Desktop process is running in interactive session; waiting for engine pipe...")
                 started_any = True
 
             return started_any

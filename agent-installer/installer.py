@@ -137,7 +137,7 @@ class AgentInstaller:
             })
             req = urllib.request.Request(
                 f"{http_base}/api/installer/validate-agent?{qs}",
-                headers={"User-Agent": "CampusComputeInstaller/1.3.1"}
+                headers={"User-Agent": "CampusComputeInstaller/1.3.2"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status == 200:
@@ -963,9 +963,14 @@ if __name__ == '__main__':
         
         service_script.write_text(service_code)
 
-        # Register interactive user logon task so Docker Desktop starts on boot
-        # and can also be triggered by the Windows service via schtasks /run
+        # Register interactive user logon task so Docker Desktop starts on boot (even on battery)
+        # and can be triggered by the Windows service via schtasks /run
         docker_desktop_exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            subprocess.run(["sc", "config", "com.docker.service", "start=", "auto"], capture_output=True, timeout=10, creationflags=no_window)
+        except Exception:
+            pass
         if docker_desktop_exe.exists():
             try:
                 subprocess.run(
@@ -979,7 +984,18 @@ if __name__ == '__main__':
                     ],
                     capture_output=True,
                     timeout=10,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    creationflags=no_window
+                )
+                subprocess.run(
+                    [
+                        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                        "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+                        "-ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable; "
+                        "Set-ScheduledTask -TaskName 'CampusComputeStartDocker' -Settings $s | Out-Null"
+                    ],
+                    capture_output=True,
+                    timeout=15,
+                    creationflags=no_window
                 )
             except Exception:
                 pass
