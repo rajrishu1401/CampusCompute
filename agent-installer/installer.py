@@ -137,7 +137,7 @@ class AgentInstaller:
             })
             req = urllib.request.Request(
                 f"{http_base}/api/installer/validate-agent?{qs}",
-                headers={"User-Agent": "CampusComputeInstaller/1.3.3"}
+                headers={"User-Agent": "CampusComputeInstaller/1.3.4"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status == 200:
@@ -201,8 +201,38 @@ class AgentInstaller:
         except Exception:
             return None
         
+    def _ui_call(self, fn):
+        """Run a callable safely on the Tkinter main thread (blocking until complete if off-thread)."""
+        if threading.get_ident() == getattr(self, "_main_thread_id", threading.get_ident()):
+            return fn()
+        done = threading.Event()
+        box = {}
+        def _wrapper():
+            try:
+                box["res"] = fn()
+            except Exception as exc:
+                box["err"] = exc
+            finally:
+                done.set()
+        self.root.after(0, _wrapper)
+        done.wait()
+        if "err" in box:
+            raise box["err"]
+        return box.get("res")
+
+    def _ask_yes_no(self, title, msg):
+        return bool(self._ui_call(lambda: messagebox.askyesno(title, msg)))
+
+    def _show_info(self, title, msg):
+        return self._ui_call(lambda: messagebox.showinfo(title, msg))
+
+    def _show_error(self, title, msg):
+        return self._ui_call(lambda: messagebox.showerror(title, msg))
+
     def setup_ui(self):
         """Create the installer UI"""
+        self._main_thread_id = threading.get_ident()
+        self.prereqs_ready = self.check_docker() and self.check_python()
         
         # Header
         header_frame = tk.Frame(self.root, bg="#1976d2", height=80)
@@ -229,38 +259,45 @@ class AgentInstaller:
         content_frame = tk.Frame(self.root, padx=20, pady=20)
         content_frame.pack(fill=tk.BOTH, expand=True)
         
-        # Token input
-        token_label_text = (
-            "Enrollment Token (optional — existing agent detected):"
-            if self.is_upgrade
-            else "Enrollment Token:"
-        )
-        tk.Label(
+        # Token input (Step 2 once Docker & Python are installed)
+        if self.is_upgrade:
+            token_label_text = "Enrollment Token (optional — existing agent detected):"
+            token_hint = "Leave as-is to keep your existing device & containers without a new token"
+            token_hint_color = "#1976d2"
+        elif not self.prereqs_ready:
+            token_label_text = "Enrollment Token (Step 2 — after Docker & Python are ready):"
+            token_hint = "Step 1: Click 'Install Requirements' first. Create the 10-min token only when prompted."
+            token_hint_color = "#1976d2"
+        else:
+            token_label_text = "Enrollment Token:"
+            token_hint = "Requirements ready — now click '+ Add Device' -> 'Generate Token' on your Admin Dashboard"
+            token_hint_color = "#2e7d32"
+
+        self.token_title_label = tk.Label(
             content_frame,
             text=token_label_text,
             font=("Arial", 10, "bold")
-        ).grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
-        
-        token_hint = (
-            "Leave as-is to keep your existing device & containers without a new token"
-            if self.is_upgrade
-            else "Get this from your admin dashboard (Add Device button)"
         )
-        tk.Label(
+        self.token_title_label.grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
+        
+        self.token_hint_label = tk.Label(
             content_frame,
             text=token_hint,
             font=("Arial", 8),
-            fg="#1976d2" if self.is_upgrade else "gray"
-        ).grid(row=1, column=0, sticky=tk.W, pady=(0, 5))
+            fg=token_hint_color
+        )
+        self.token_hint_label.grid(row=1, column=0, sticky=tk.W, pady=(0, 5))
         
-        token_entry = tk.Entry(
+        self.token_entry = tk.Entry(
             content_frame,
             textvariable=self.token_var,
             width=60,
-            font=("Arial", 10)
+            font=("Arial", 10),
+            state=tk.DISABLED if (not self.is_upgrade and not self.prereqs_ready) else tk.NORMAL
         )
-        token_entry.grid(row=2, column=0, pady=(0, 15), ipady=5)
-        token_entry.focus()
+        self.token_entry.grid(row=2, column=0, pady=(0, 15), ipady=5)
+        if self.prereqs_ready or self.is_upgrade:
+            self.token_entry.focus()
         
         # Device name input
         tk.Label(
@@ -315,18 +352,21 @@ class AgentInstaller:
         self.progress_bar.grid(row=9, column=0, pady=(10, 5))
         
         # Status label
-        if self.was_discarded:
-            initial_status = "⚠ Previous device was removed — enter a new Enrollment Token to re-enroll"
+        if self.was_discarded and self.prereqs_ready:
+            initial_status = "⚠ Previous device was removed — generate a new 10-min Enrollment Token to re-enroll"
             status_color = "#d32f2f"
-        elif self.needs_relink:
-            initial_status = "ℹ Device is registered on portal — enter a fresh Enrollment Token to link this PC"
+        elif self.needs_relink and self.prereqs_ready:
+            initial_status = "ℹ Device is registered on portal — generate a fresh 10-min Enrollment Token to link this PC"
             status_color = "#1976d2"
         elif self.is_upgrade:
             initial_status = "✓ Existing agent detected — click 'Update & Restart' (no token needed)"
             status_color = "#1976d2"
+        elif not self.prereqs_ready:
+            initial_status = "ℹ Step 1 of 2: Click 'Install Requirements' to install Docker/Python before generating a token"
+            status_color = "#1976d2"
         else:
-            initial_status = "✓ Ready to install - Click 'Install' to begin"
-            status_color = "gray"
+            initial_status = "✓ Requirements ready — paste a 10-min Enrollment Token and click 'Install & Connect'"
+            status_color = "#2e7d32"
         self.status_label = tk.Label(
             content_frame,
             text=initial_status,
@@ -338,15 +378,22 @@ class AgentInstaller:
         # Buttons
         button_frame = tk.Frame(content_frame)
         button_frame.grid(row=11, column=0)
+
+        if self.is_upgrade:
+            btn_text = "Update & Restart"
+        elif not self.prereqs_ready:
+            btn_text = "Install Requirements"
+        else:
+            btn_text = "Install & Connect"
         
         self.install_button = tk.Button(
             button_frame,
-            text="Update & Restart" if self.is_upgrade else "Install",
+            text=btn_text,
             command=self.start_installation,
             bg="#1976d2",
             fg="white",
             font=("Arial", 10, "bold"),
-            width=18 if self.is_upgrade else 15,
+            width=18,
             height=2
         )
         self.install_button.pack(side=tk.LEFT, padx=5)
@@ -360,12 +407,36 @@ class AgentInstaller:
             height=2
         ).pack(side=tk.LEFT, padx=5)
         
-    def update_status(self, message, progress=None):
-        """Update status label and progress bar"""
-        self.status_label.config(text=message)
-        if progress is not None:
-            self.progress_var.set(progress)
-        self.root.update()
+    def update_status(self, message, progress=None, color=None):
+        """Thread-safe status label and progress bar update."""
+        def _apply():
+            self.status_label.config(text=message)
+            if color:
+                self.status_label.config(fg=color)
+            if progress is not None:
+                self.progress_var.set(progress)
+        if threading.get_ident() == getattr(self, "_main_thread_id", threading.get_ident()):
+            _apply()
+            self.root.update_idletasks()
+        else:
+            self.root.after(0, _apply)
+
+    def _transition_to_token_step(self):
+        """Enable the Enrollment Token input cleanly once all prerequisites are ready."""
+        self.prereqs_ready = True
+        self.token_title_label.config(text="Enrollment Token (Step 2 — generate 10-min token now):")
+        self.token_hint_label.config(
+            text="Now click '+ Add Device' -> 'Generate Token' on Admin Dashboard and paste it below",
+            fg="#2e7d32"
+        )
+        self.token_entry.config(state=tk.NORMAL)
+        self.token_entry.focus()
+        self.install_button.config(text="Install & Connect", state=tk.NORMAL)
+        self.progress_var.set(0)
+        self.status_label.config(
+            text="✓ Docker & Python ready — paste a fresh 10-min Enrollment Token above and click 'Install & Connect'",
+            fg="#2e7d32"
+        )
         
     def check_admin(self):
         """Check if running with admin privileges"""
@@ -376,16 +447,21 @@ class AgentInstaller:
             return ctypes.windll.shell32.IsUserAnAdmin() != 0
             
     def check_docker(self):
-        """Check if Docker is installed"""
+        """Check if Docker Desktop is installed"""
         try:
             result = subprocess.run(
                 ["docker", "--version"],
                 capture_output=True,
-                text=True
+                text=True,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
             )
-            return result.returncode == 0
-        except FileNotFoundError:
-            return False
+            if result.returncode == 0:
+                return True
+        except Exception:
+            pass
+        docker_exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+        return docker_exe.exists()
             
     def get_python_exe(self):
         """Find the real system python.exe (never use sys.executable when running from frozen PyInstaller exe)"""
@@ -483,81 +559,110 @@ class AgentInstaller:
         return False
             
     def install_docker(self):
-        """Download and install Docker Desktop"""
-        self.update_status("Downloading Docker Desktop (500 MB)...", 20)
+        """Download and install Docker Desktop cleanly without pipe deadlocks"""
+        self.update_status("Downloading Docker Desktop (~500 MB)...", 20)
         
-        # Use temp directory for downloads
         temp_dir = Path(os.environ.get('TEMP', 'C:/Windows/Temp'))
         docker_installer = temp_dir / "Docker-Desktop-Installer.exe"
+        install_log = temp_dir / "campuscompute-docker-install.log"
         docker_url = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe"
         
         try:
-            # Download with progress callback
+            import time
+            last_ui_update = [0.0]
+
             def download_progress(block_num, block_size, total_size):
+                now = time.time()
+                if now - last_ui_update[0] < 0.25 and (block_num * block_size) < total_size:
+                    return
+                last_ui_update[0] = now
                 downloaded = block_num * block_size
                 if total_size > 0:
                     percent = min(int((downloaded / total_size) * 100), 100)
-                    self.update_status(f"Downloading Docker Desktop: {percent}% ({downloaded // (1024*1024)} MB / {total_size // (1024*1024)} MB)", 20 + (percent * 0.15))
-                self.root.update()
+                    self.update_status(
+                        f"Downloading Docker Desktop: {percent}% ({downloaded // (1024*1024)} MB / {total_size // (1024*1024)} MB)",
+                        20 + (percent * 0.15)
+                    )
             
             urllib.request.urlretrieve(docker_url, docker_installer, reporthook=download_progress)
             
-            self.update_status("Installing Docker Desktop (this will take 5-10 minutes)...", 35)
+            self.update_status("Installing Docker Desktop (this may take 5-15 minutes, including WSL2)...", 35)
             
-            # Install Docker Desktop silently
-            # Docker Desktop installer accepts: install --quiet --accept-license
-            result = subprocess.run(
-                [str(docker_installer), "install", "--quiet", "--accept-license"],
-                capture_output=True,
-                text=True,
-                timeout=600  # 10 minute timeout
-            )
+            # Run without capture_output=True so child processes inheriting stdio handles never hang the wait
+            no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            with open(install_log, "w", encoding="utf-8", errors="ignore") as logf:
+                proc = subprocess.Popen(
+                    [str(docker_installer), "install", "--quiet", "--accept-license"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=logf,
+                    stderr=subprocess.STDOUT,
+                    creationflags=no_window
+                )
+                start_ts = time.time()
+                timeout_secs = 1200  # 20 minutes to accommodate fresh WSL2 + Docker install
+                while proc.poll() is None:
+                    elapsed = int(time.time() - start_ts)
+                    if elapsed > timeout_secs:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                        raise subprocess.TimeoutExpired(cmd="Docker-Desktop-Installer.exe", timeout=timeout_secs)
+                    mins, secs = divmod(elapsed, 60)
+                    pct = min(35 + (elapsed / 600.0) * 10, 44)
+                    self.update_status(f"Installing Docker Desktop ({mins}m {secs:02d}s elapsed — typically 5-15 min)...", pct)
+                    time.sleep(2)
             
             # Clean up installer
             if docker_installer.exists():
                 try:
                     docker_installer.unlink()
-                except:
+                except Exception:
                     pass
             
-            if result.returncode != 0:
-                error_msg = result.stderr if result.stderr else result.stdout
-                raise Exception(f"Docker installer returned code {result.returncode}: {error_msg}")
+            if proc.returncode != 0:
+                tail = ""
+                try:
+                    if install_log.exists():
+                        tail = install_log.read_text(encoding="utf-8", errors="ignore")[-400:]
+                except Exception:
+                    pass
+                raise Exception(f"Docker installer returned code {proc.returncode}. {tail}")
             
             # Docker requires a reboot to work properly
-            response = messagebox.askyesno(
+            response = self._ask_yes_no(
                 "Docker Installed - Reboot Required",
                 "Docker Desktop has been installed successfully!\n\n"
                 "A system restart is required for Docker to work.\n\n"
                 "Would you like to restart now?\n\n"
-                "(After restart, please run this installer again to complete the agent setup)"
+                "(After restart, run this installer again — it will prompt you to generate a 10-min Enrollment Token!)"
             )
             
             if response:
-                # Reboot the system
                 subprocess.run(["shutdown", "/r", "/t", "10", "/c", "Rebooting for Docker Desktop installation..."])
-                messagebox.showinfo(
+                self._show_info(
                     "Rebooting...",
                     "Your computer will restart in 10 seconds.\n\n"
-                    "Please run the CampusCompute Agent Installer again after reboot."
+                    "After logging back in, run CampusCompute Agent Installer and generate your 10-min token when prompted."
                 )
             else:
-                messagebox.showinfo(
+                self._show_info(
                     "Restart Required",
-                    "Please restart your computer manually and run this installer again to complete the setup."
+                    "Please restart your computer manually, then run this installer again to generate a token & finish setup."
                 )
             
-            sys.exit(0)
+            os._exit(0)
             
         except subprocess.TimeoutExpired:
-            messagebox.showerror(
+            self._show_error(
                 "Installation Timeout",
-                "Docker installation is taking too long. Please install Docker Desktop manually from:\n\n"
-                "https://www.docker.com/products/docker-desktop"
+                f"Docker installation exceeded 20 minutes.\n\n"
+                f"Check log: {install_log}\n"
+                "Or install Docker Desktop manually from https://www.docker.com/products/docker-desktop, reboot, and re-run this installer."
             )
             return False
         except Exception as e:
-            messagebox.showerror(
+            self._show_error(
                 "Docker Installation Failed",
                 f"Failed to install Docker Desktop: {e}\n\n"
                 "You can install it manually from:\n"
@@ -584,55 +689,62 @@ class AgentInstaller:
                 if total_size > 0:
                     percent = min(int((downloaded / total_size) * 100), 100)
                     self.update_status(f"Downloading Python 3.13: {percent}% ({downloaded // (1024*1024)} MB / {total_size // (1024*1024)} MB)", 20 + (percent * 0.1))
-                self.root.update()
                 
             urllib.request.urlretrieve(python_url, python_installer, reporthook=download_progress)
             
             self.update_status("Installing Python 3.13 (this will take 2-3 minutes)...", 30)
             
-            # Install Python with all features silently
-            result = subprocess.run(
-                [
-                    str(python_installer),
-                    "/quiet",                    # Silent installation
-                    "InstallAllUsers=1",         # Install for all users (requires admin)
-                    "PrependPath=1",             # Add to PATH
-                    "Include_pip=1",             # Include pip
-                    "Include_test=0",            # Skip tests
-                    "Include_doc=0",             # Skip docs
-                    "Include_dev=0",             # Skip dev files
-                    "AssociateFiles=1",          # Associate .py files
-                    "Shortcuts=1",               # Create shortcuts
-                ],
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minute timeout
-            )
+            # Install Python with all features silently without pipe hangs
+            import time
+            no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            py_log = temp_dir / "campuscompute-python-install.log"
+            with open(py_log, "w", encoding="utf-8", errors="ignore") as logf:
+                proc = subprocess.Popen(
+                    [
+                        str(python_installer),
+                        "/quiet",
+                        "InstallAllUsers=1",
+                        "PrependPath=1",
+                        "Include_pip=1",
+                        "Include_test=0",
+                        "Include_doc=0",
+                        "Include_dev=0",
+                        "AssociateFiles=1",
+                        "Shortcuts=1",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=logf,
+                    stderr=subprocess.STDOUT,
+                    creationflags=no_window
+                )
+                start_ts = time.time()
+                while proc.poll() is None:
+                    if time.time() - start_ts > 300:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                        raise subprocess.TimeoutExpired(cmd="python-3.13-installer.exe", timeout=300)
+                    time.sleep(2)
             
             # Clean up installer
             if python_installer.exists():
                 try:
                     python_installer.unlink()
-                except:
+                except Exception:
                     pass
             
-            if result.returncode != 0:
-                # Sometimes returns non-zero even on success, so check if Python is now available
+            if proc.returncode != 0:
                 self.update_status("Verifying Python installation...", 40)
-                
-                # Refresh PATH to pick up newly installed Python
                 import winreg
                 try:
                     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"System\CurrentControlSet\Control\Session Manager\Environment") as key:
                         path_value = winreg.QueryValueEx(key, "Path")[0]
                         os.environ["PATH"] = path_value + ";" + os.environ.get("PATH", "")
-                except:
+                except Exception:
                     pass
-                
-                # Check if Python is now available
                 if not self.check_python():
-                    error_msg = result.stderr if result.stderr else result.stdout
-                    raise Exception(f"Python installer returned code {result.returncode}. Python still not found. Details: {error_msg[:200]}")
+                    raise Exception(f"Python installer returned code {proc.returncode}. Python still not found.")
             
             # Verify installation again
             self.update_status("Verifying Python installation...", 45)
@@ -659,27 +771,27 @@ class AgentInstaller:
                         break
                 
                 if not python_found:
-                    messagebox.showwarning(
+                    self._show_info(
                         "Python Installation",
                         "Python was installed but may not be available until you restart.\n\n"
                         "Please restart your computer and run this installer again."
                     )
-                    sys.exit(0)
+                    os._exit(0)
             
-            messagebox.showinfo(
+            self._show_info(
                 "Python Installed",
                 "Python 3.13 has been installed successfully!"
             )
             
         except subprocess.TimeoutExpired:
-            messagebox.showerror(
+            self._show_error(
                 "Installation Timeout",
                 "Python installation is taking too long. Please install Python manually from:\n\n"
                 "https://www.python.org/downloads/"
             )
             return False
         except Exception as e:
-            messagebox.showerror(
+            self._show_error(
                 "Python Installation Failed",
                 f"Failed to install Python: {e}\n\n"
                 "Please install Python 3.11 or later manually from:\n"
@@ -1096,116 +1208,128 @@ if __name__ == '__main__':
             return False
         
     def perform_installation(self):
-        """Main installation logic"""
+        """Main two-step installation logic: Step 1 = prerequisites, Step 2 = 10-min token enrollment"""
         try:
             entered_token = self.token_var.get().strip()
             entered_device = self.device_name_var.get().strip() or socket.gethostname()
             entered_url = self.backend_url_var.get().strip()
 
-            # Validate token against portal before installing
-            if not self.is_upgrade and not entered_token:
-                messagebox.showerror("Error", "Please enter an enrollment token")
-                return
-
-            portal_state = self._validate_with_portal(
-                entered_url,
-                entered_device,
-                entered_token,
-                self.existing_device_secret
-            )
-            if portal_state is not None:
-                if not portal_state.get("canReuseExisting") and not portal_state.get("tokenValid"):
-                    reason = portal_state.get("reason") or "Invalid or discarded enrollment token"
-                    messagebox.showerror(
-                        "Invalid Enrollment Token",
-                        f"Cannot enroll this device:\n\n{reason}\n\n"
-                        "Please generate a new Enrollment Token from your Admin Dashboard (+ Add Device)."
-                    )
-                    return
-                if portal_state.get("organizationId"):
-                    self.existing_org_id = portal_state["organizationId"]
-                
-            # Check admin privileges
+            # Check admin privileges first
             if not self.check_admin():
-                messagebox.showerror(
+                self._show_error(
                     "Admin Required",
                     "This installer requires Administrator privileges.\n\n"
                     "Please right-click the installer and select 'Run as Administrator'."
                 )
                 return
-                
-            self.install_button.config(state=tk.DISABLED)
+
+            docker_installed = self.check_docker()
+            python_installed = self.check_python()
+            prereqs_ready_now = docker_installed and python_installed
+
+            # Require & validate Enrollment Token ONLY once Docker and Python are both ready
+            if not self.is_upgrade and prereqs_ready_now:
+                if not entered_token:
+                    self._show_error(
+                        "Enrollment Token Required",
+                        "Requirements (Docker & Python) are ready.\n\n"
+                        "Now click '+ Add Device' -> 'Generate Token' on your Admin Dashboard, "
+                        "paste the 10-minute token above, and click 'Install & Connect'."
+                    )
+                    return
+
+                portal_state = self._validate_with_portal(
+                    entered_url,
+                    entered_device,
+                    entered_token,
+                    self.existing_device_secret
+                )
+                if portal_state is not None:
+                    if not portal_state.get("canReuseExisting") and not portal_state.get("tokenValid"):
+                        reason = portal_state.get("reason") or "Invalid or discarded enrollment token"
+                        self._show_error(
+                            "Invalid Enrollment Token",
+                            f"Cannot enroll this device:\n\n{reason}\n\n"
+                            "Please generate a fresh 10-min Enrollment Token from your Admin Dashboard (+ Add Device)."
+                        )
+                        return
+                    if portal_state.get("organizationId"):
+                        self.existing_org_id = portal_state["organizationId"]
+            elif self.is_upgrade:
+                portal_state = self._validate_with_portal(
+                    entered_url,
+                    entered_device,
+                    entered_token,
+                    self.existing_device_secret
+                )
+                if portal_state is not None and portal_state.get("organizationId"):
+                    self.existing_org_id = portal_state["organizationId"]
+
+            self._ui_call(lambda: self.install_button.config(state=tk.DISABLED))
 
             if self.is_upgrade:
                 self.update_status("Stopping existing agent before updating...", 5)
                 self._stop_existing_agent()
             
-            # Check Docker
+            # Step 1a: Check / Install Docker Desktop
             self.update_status("Checking for Docker Desktop...", 10)
-            docker_installed = self.check_docker()
-            
             if not docker_installed:
                 if self.install_docker_var.get():
-                    response = messagebox.askyesno(
+                    response = self._ask_yes_no(
                         "Install Docker?",
                         "Docker Desktop is not installed.\n\n"
-                        "Docker Desktop (500 MB) will be downloaded and installed.\n"
-                        "This will take 10-15 minutes and require a restart.\n\n"
+                        "Docker Desktop (~500 MB) will be downloaded and installed first (no token needed yet).\n"
+                        "This typically takes 5-15 minutes and requires a restart.\n\n"
                         "Continue with Docker installation?"
                     )
                     
                     if response:
                         if not self.install_docker():
-                            # Installation failed or user cancelled
-                            self.install_button.config(state=tk.NORMAL)
+                            self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                             self.update_status("Installation cancelled", 0)
                             return
-                        # install_docker() exits the program after successful installation
                     else:
-                        messagebox.showinfo(
+                        self._show_info(
                             "Docker Required",
                             "Docker Desktop is required for CampusCompute Agent.\n\n"
                             "Please install Docker Desktop manually from:\n"
                             "https://www.docker.com/products/docker-desktop\n\n"
                             "Then restart your computer and run this installer again."
                         )
-                        self.install_button.config(state=tk.NORMAL)
+                        self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                         return
                 else:
-                    messagebox.showerror(
+                    self._show_error(
                         "Docker Required",
                         "Docker Desktop is not installed.\n\n"
                         "Please either:\n"
                         "1. Enable 'Install Docker Desktop' option and try again, OR\n"
                         "2. Install Docker Desktop manually from docker.com"
                     )
-                    self.install_button.config(state=tk.NORMAL)
+                    self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                     return
             
             self.update_status("✓ Docker Desktop is installed", 15)
                     
-            # Check Python
+            # Step 1b: Check / Install Python
             self.update_status("Checking for Python 3.11+...", 15)
-            python_installed = self.check_python()
-            
             if not python_installed:
                 if self.install_python_var.get():
-                    response = messagebox.askyesno(
+                    response = self._ask_yes_no(
                         "Install Python?",
                         "Python 3.11+ is not installed.\n\n"
-                        "Python 3.13 (25 MB) will be downloaded and installed.\n"
-                        "This will take 2-3 minutes.\n\n"
+                        "Python 3.13 (~25 MB) will be downloaded and installed first.\n"
+                        "Once finished, the installer will ask you for a 10-min Enrollment Token.\n\n"
                         "Continue with Python installation?"
                     )
                     
                     if response:
                         if not self.install_python():
-                            # Installation failed
-                            self.install_button.config(state=tk.NORMAL)
+                            self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                             self.update_status("Installation cancelled", 0)
                             return
                     else:
-                        messagebox.showinfo(
+                        self._show_info(
                             "Python Required",
                             "Python 3.11+ is required for CampusCompute Agent.\n\n"
                             "Please install Python manually from:\n"
@@ -1213,25 +1337,37 @@ if __name__ == '__main__':
                             "Make sure to check 'Add Python to PATH' during installation.\n\n"
                             "Then run this installer again."
                         )
-                        self.install_button.config(state=tk.NORMAL)
+                        self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                         return
                 else:
-                    messagebox.showerror(
+                    self._show_error(
                         "Python Required",
                         "Python 3.11+ is not installed.\n\n"
                         "Please either:\n"
                         "1. Enable 'Install Python' option and try again, OR\n"
                         "2. Install Python manually from python.org"
                     )
-                    self.install_button.config(state=tk.NORMAL)
+                    self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                     return
             
             self.update_status("✓ Python is installed", 45)
+
+            # If prerequisites were just installed in Step 1 and user hasn't entered a token yet,
+            # switch live to Step 2 so the admin can generate a fresh 10-minute token now!
+            if not self.is_upgrade and not prereqs_ready_now and not entered_token:
+                self._ui_call(self._transition_to_token_step)
+                self._show_info(
+                    "Requirements Ready — Step 2",
+                    "Docker Desktop & Python are ready!\n\n"
+                    "Now open your Admin Dashboard -> '+ Add Device' -> click 'Generate 10-Min Enrollment Token', "
+                    "paste the token into this installer, and click 'Install & Connect'."
+                )
+                return
                     
             # Install agent
             self.update_status("Installing CampusCompute Agent files...", 50)
             if not self.install_agent_files():
-                self.install_button.config(state=tk.NORMAL)
+                self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                 return
             
             # Create configuration
@@ -1241,7 +1377,7 @@ if __name__ == '__main__':
             # Install dependencies
             self.update_status("Installing Python dependencies...", 60)
             if not self.install_dependencies():
-                self.install_button.config(state=tk.NORMAL)
+                self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
                 return
                 
             # Create Windows service
@@ -1250,7 +1386,7 @@ if __name__ == '__main__':
             
             # If service creation failed, offer to run directly
             if not service_created:
-                response = messagebox.askyesno(
+                response = self._ask_yes_no(
                     "Start Agent Now?",
                     "Windows service could not be created.\n\n"
                     "Would you like to start the agent now in the background?\n\n"
@@ -1272,7 +1408,7 @@ if __name__ == '__main__':
             title = "🎉 Agent Updated & Restarted!" if self.is_upgrade else "🎉 Installation Complete!"
             action_word = "updated and restarted" if self.is_upgrade else "installed successfully"
 
-            messagebox.showinfo(
+            self._show_info(
                 title,
                 f"CampusCompute Agent has been {action_word}!\n\n"
                 f"📍 Device Name: {self.device_name_var.get()}\n"
@@ -1283,16 +1419,16 @@ if __name__ == '__main__':
                 f"C:\\ProgramData\\CampusCompute\\logs\\agent.log"
             )
             
-            self.root.destroy()
+            self._ui_call(self.root.destroy)
             os._exit(0)
             
         except Exception as e:
-            messagebox.showerror(
+            self._show_error(
                 "Installation Error",
                 f"An unexpected error occurred:\n\n{e}\n\n"
                 f"Please try again or contact support."
             )
-            self.install_button.config(state=tk.NORMAL)
+            self._ui_call(lambda: self.install_button.config(state=tk.NORMAL))
             self.update_status("Installation failed", 0)
             
     def start_installation(self):

@@ -21,7 +21,7 @@ import {
   IconButton,
   Tooltip,
 } from '@mui/material';
-import { Add, ContentCopy, Download, Delete } from '@mui/icons-material';
+import { Add, ContentCopy, Download, Delete, Key } from '@mui/icons-material';
 import AdminLayout from '../../components/AdminLayout';
 import { organizationService } from '../../services/organization';
 
@@ -30,7 +30,8 @@ function Devices() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tokenDialog, setTokenDialog] = useState(false);
-  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [enrollmentToken, setEnrollmentToken] = useState(null);
+  const [generatingToken, setGeneratingToken] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [deviceToDelete, setDeviceToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -57,16 +58,27 @@ function Devices() {
     }
   };
 
+  const handleOpenAddDeviceDialog = () => {
+    setError('');
+    setEnrollmentToken(null);
+    setTokenDialog(true);
+  };
+
   const handleGenerateToken = async () => {
+    setGeneratingToken(true);
+    setError('');
     try {
       const response = await organizationService.generateEnrollmentToken();
       if (response.success) {
         // Response.data is EnrollmentTokenResponse object with token, installScript, etc.
         setEnrollmentToken(response.data);
-        setTokenDialog(true);
+      } else {
+        setError(response.message || 'Failed to generate token');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to generate token');
+    } finally {
+      setGeneratingToken(false);
     }
   };
 
@@ -179,7 +191,7 @@ function Devices() {
           <Button
             variant="contained"
             startIcon={<Add />}
-            onClick={handleGenerateToken}
+            onClick={handleOpenAddDeviceDialog}
             sx={{ whiteSpace: 'nowrap' }}
           >
             Add Device
@@ -270,99 +282,125 @@ function Devices() {
         </Table>
       </TableContainer>
 
-      {/* Enrollment Token Dialog */}
+      {/* Add Device / Guided Enrollment Dialog */}
       <Dialog open={tokenDialog} onClose={() => setTokenDialog(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Device Enrollment Token</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 'bold' }}>Add a New Device</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Use this token to enroll a new device. Copy the token and configure your agent.
-          </Typography>
-          
-          <Typography variant="subtitle2" sx={{ mb: 1, mt: 2 }}>
-            Enrollment Token:
-          </Typography>
-          <TextField
-            fullWidth
-            multiline
-            rows={2}
-            value={typeof enrollmentToken === 'string' ? enrollmentToken : enrollmentToken?.token || ''}
-            InputProps={{
-              readOnly: true,
-            }}
-            sx={{ mb: 2 }}
-          />
-          <Button 
-            variant="outlined" 
-            startIcon={<ContentCopy />}
-            onClick={handleCopyToken}
-            sx={{ mb: 3 }}
-          >
-            Copy Token
-          </Button>
+          <Alert severity="info" sx={{ mb: 2.5 }}>
+            <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+              Step 1: Install Requirements First (Docker & Python)
+            </Typography>
+            <Typography variant="body2" sx={{ mb: 1.5 }}>
+              Download and run the Windows Installer on the target PC first. It will install Docker Desktop and Python 3.13 (which can take 10–15 minutes and require a restart).
+            </Typography>
+            <Button onClick={handleDownloadInstaller} startIcon={<Download />} variant="outlined" size="small">
+              Download Installer
+            </Button>
+          </Alert>
 
-          {enrollmentToken?.installScript && (
+          <Alert severity="warning" sx={{ mb: 2.5 }}>
+            <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+              Step 2: Create Token Only When Prompted by the Installer
+            </Typography>
+            <Typography variant="body2">
+              Only click the button below <strong>after every requirement is installed</strong> and the installer asks for an Enrollment Token. Tokens expire in <strong>10 minutes</strong> and can only be used once.
+            </Typography>
+          </Alert>
+
+          <Box sx={{ mb: 2 }}>
+            <Button
+              variant="contained"
+              startIcon={generatingToken ? <CircularProgress size={18} color="inherit" /> : <Key />}
+              onClick={handleGenerateToken}
+              disabled={generatingToken}
+            >
+              {generatingToken
+                ? 'Generating Token...'
+                : enrollmentToken
+                  ? 'Generate New 10-Min Token'
+                  : 'Create 10-Min Enrollment Token'}
+            </Button>
+          </Box>
+
+          {enrollmentToken && (
             <>
-              <Typography variant="subtitle2" sx={{ mb: 1, mt: 2 }}>
-                Quick Setup (Copy and run on device):
+              <Typography variant="subtitle2" sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}>
+                Enrollment Token:
               </Typography>
               <TextField
                 fullWidth
                 multiline
-                rows={4}
-                value={enrollmentToken.installScript}
+                rows={2}
+                value={typeof enrollmentToken === 'string' ? enrollmentToken : enrollmentToken?.token || ''}
                 InputProps={{
                   readOnly: true,
-                  sx: { fontFamily: 'monospace', fontSize: '0.875rem' }
                 }}
                 sx={{ mb: 2 }}
               />
               <Button 
                 variant="outlined" 
                 startIcon={<ContentCopy />}
-                onClick={handleCopyInstallScript}
+                onClick={handleCopyToken}
+                sx={{ mb: 3 }}
               >
-                Copy Install Script
+                Copy Token
               </Button>
-            </>
-          )}
 
-          <Alert severity="warning" sx={{ mt: 3 }}>
-            This token will expire on {enrollmentToken?.expiresAt 
-              ? new Date(enrollmentToken.expiresAt).toLocaleString()
-              : '10 minutes'
-            } and can only be used once.
-          </Alert>
+              {enrollmentToken?.installScript && (
+                <>
+                  <Typography variant="subtitle2" sx={{ mb: 1, mt: 2 }}>
+                    Quick Setup (Copy and run on device):
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    multiline
+                    rows={4}
+                    value={enrollmentToken.installScript}
+                    InputProps={{
+                      readOnly: true,
+                      sx: { fontFamily: 'monospace', fontSize: '0.875rem' }
+                    }}
+                    sx={{ mb: 2 }}
+                  />
+                  <Button 
+                    variant="outlined" 
+                    startIcon={<ContentCopy />}
+                    onClick={handleCopyInstallScript}
+                  >
+                    Copy Install Script
+                  </Button>
+                </>
+              )}
 
-          <Alert severity="info" sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" gutterBottom>
-              💡 Recommended: Use Windows Installer
-            </Typography>
-            <Typography variant="body2">
-              Click the "Download Installer" button on the Devices page to get our Windows installer. 
-              Just run the installer, paste this token when prompted, and the agent will be set up automatically!
-            </Typography>
-          </Alert>
+              <Alert severity="success" sx={{ mt: 3 }}>
+                Token ready! Paste it into the installer now. Expires at{' '}
+                <strong>
+                  {enrollmentToken?.expiresAt 
+                    ? new Date(enrollmentToken.expiresAt).toLocaleString()
+                    : 'in 10 minutes'}
+                </strong>{' '}
+                (single-use).
+              </Alert>
 
-          <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-            <Typography variant="subtitle2" gutterBottom>
-              Manual Configuration (Advanced):
-            </Typography>
-            <Typography variant="body2" component="pre" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'pre-wrap' }}>
+              <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
+                <Typography variant="subtitle2" gutterBottom>
+                  Manual Configuration (Advanced):
+                </Typography>
+                <Typography variant="body2" component="pre" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'pre-wrap' }}>
 {`1. Edit agent/config.yaml:
    broker:
-     url: "${(enrollmentToken?.backendUrl || 'ws://localhost:8081').replace(/^http/, 'ws').replace(/\/+$/, '')}/ws/agent"
+     url: "${(enrollmentToken?.backendUrl || 'wss://campuscompute.onrender.com').replace(/^http/, 'ws').replace(/\/+$/, '')}/ws/agent"
      enrollment_token: "${typeof enrollmentToken === 'string' ? enrollmentToken : enrollmentToken?.token || ''}"
      organization_id: ${enrollmentToken?.organizationId || ''}
 
 2. Start agent:
    python src/main.py`}
-            </Typography>
-          </Box>
+                </Typography>
+              </Box>
+            </>
+          )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleDownloadInstaller} startIcon={<Download />} variant="outlined">
-            Download Installer
-          </Button>
           <Button onClick={() => setTokenDialog(false)}>Close</Button>
         </DialogActions>
       </Dialog>
