@@ -90,11 +90,15 @@ function Labs() {
       const payload = {
         ...labForm,
         capacity: Number(labForm.capacity) || 30,
-        facultyId: Number(labForm.facultyId),
+        facultyId: labForm.facultyId ? Number(labForm.facultyId) : null,
       };
       const res = await organizationService.createLab(payload);
       if (res.success) {
-        setSuccess(`Lab "${payload.name}" created and assigned to faculty.`);
+        setSuccess(
+          payload.facultyId
+            ? `Lab "${payload.name}" created and assigned to faculty.`
+            : `Lab "${payload.name}" created without faculty (stays closed for pooling until faculty is assigned).`
+        );
         setLabDialog(false);
         setLabForm({
           name: '',
@@ -372,11 +376,6 @@ function Labs() {
       <Dialog open={labDialog} onClose={() => setLabDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Create Computer Lab</DialogTitle>
         <DialogContent>
-          {facultyList.length === 0 && (
-            <Alert severity="warning" sx={{ mt: 1, mb: 1.5 }}>
-              You must create at least one Lab Faculty account first before creating a lab.
-            </Alert>
-          )}
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
               <TextField
@@ -392,12 +391,12 @@ function Labs() {
               <TextField
                 select
                 fullWidth
-                required
-                label="Assign Managing Lab Faculty"
+                label="Assign Managing Lab Faculty (optional)"
                 value={labForm.facultyId}
                 onChange={(e) => setLabForm({ ...labForm, facultyId: e.target.value })}
-                helperText="Faculty controls this lab's class timetable. Labs without faculty remain closed."
+                helperText="Labs without a faculty remain closed (devices inside them cannot be used for resource pooling until assigned)."
               >
+                <MenuItem value="">None (Keep Lab Closed / Unassigned)</MenuItem>
                 {facultyList.map((f) => (
                   <MenuItem key={f.id} value={f.id}>
                     {f.fullName || f.username} ({f.email})
@@ -459,7 +458,7 @@ function Labs() {
           <Button
             variant="contained"
             onClick={handleCreateLab}
-            disabled={!labForm.name.trim() || !labForm.facultyId}
+            disabled={!labForm.name.trim()}
           >
             Create Lab
           </Button>

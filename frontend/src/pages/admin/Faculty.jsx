@@ -405,25 +405,37 @@ function Faculty() {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Assigning a lab transfers management control of that lab's schedule to this faculty member.
+            Select an unassigned lab to place under this faculty member's schedule management.
           </Typography>
-          <TextField
-            select
-            fullWidth
-            label="Select Lab"
-            value={selectedLabId}
-            onChange={(e) => setSelectedLabId(e.target.value)}
-          >
-            {labs.map((l) => (
-              <MenuItem key={l.id} value={l.id}>
-                {l.name} {l.faculty ? `(Currently: ${l.faculty.fullName || l.faculty.username})` : '(Unassigned)'}
-              </MenuItem>
-            ))}
-          </TextField>
+          {labs.filter((l) => !l.faculty).length === 0 ? (
+            <Alert severity="info">
+              No unassigned labs available. Unassign a lab first or use Transfer on the Labs page.
+            </Alert>
+          ) : (
+            <TextField
+              select
+              fullWidth
+              label="Select Unassigned Lab"
+              value={selectedLabId}
+              onChange={(e) => setSelectedLabId(e.target.value)}
+            >
+              {labs
+                .filter((l) => !l.faculty)
+                .map((l) => (
+                  <MenuItem key={l.id} value={l.id}>
+                    {l.name} {l.building ? `(${l.building})` : ''}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setAssignDialog(false)}>Cancel</Button>
-          <Button variant="contained" onClick={handleAssignLab} disabled={!selectedLabId}>
+          <Button
+            variant="contained"
+            onClick={handleAssignLab}
+            disabled={!selectedLabId || labs.filter((l) => !l.faculty).length === 0}
+          >
             Assign Lab
           </Button>
         </DialogActions>

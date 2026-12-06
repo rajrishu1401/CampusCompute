@@ -7,7 +7,6 @@ import com.campuscompute.service.LabService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -126,8 +125,7 @@ public class LabController {
         private String department;
         private String description;
         private Integer capacity;
-        @NotNull(message = "A lab faculty member must be assigned when creating a lab")
-        private Long facultyId;
+        private Long facultyId; // Optional: labs created without faculty stay closed until assigned
     }
 
     /**
