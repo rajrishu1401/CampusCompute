@@ -3,6 +3,7 @@ package com.campuscompute.controller;
 import com.campuscompute.dto.ApiResponse;
 import com.campuscompute.dto.ContainerRequest;
 import com.campuscompute.entity.Container;
+import com.campuscompute.service.AvailabilityService;
 import com.campuscompute.service.ContainerService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -25,6 +26,7 @@ import java.util.List;
 public class ContainerController {
 
     private final ContainerService containerService;
+    private final AvailabilityService availabilityService;
 
     /**
      * POST /api/containers
@@ -302,12 +304,31 @@ public class ContainerController {
 
     /**
      * GET /api/containers/availability
-     * Get live cluster CPU/RAM/Disk & time-window availability for the current user's organization
+     * Get live cluster 48h timeline availability, free "From -> To" windows, and quota
      */
     @GetMapping("/availability")
     public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> getClusterAvailability(HttpServletRequest httpRequest) {
         Long userId = (Long) httpRequest.getAttribute("userId");
-        java.util.Map<String, Object> availability = containerService.getClusterAvailabilityForUser(userId);
-        return ResponseEntity.ok(ApiResponse.success(availability));
+        return ResponseEntity.ok(ApiResponse.success(availabilityService.getClusterAvailabilityForUser(userId)));
+    }
+
+    /**
+     * GET /api/containers/availability/check
+     * Check when a specific (cpuCores, ramGb, diskGb, durationMs) requirement next fits across the 48h cluster timeline
+     */
+    @GetMapping("/availability/check")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> checkRequirementFeasibility(
+            @RequestParam(defaultValue = "1") int cpuCores,
+            @RequestParam(defaultValue = "1") double ramGb,
+            @RequestParam(defaultValue = "10") long diskGb,
+            @RequestParam(defaultValue = "14400000") long durationMs,
+            HttpServletRequest httpRequest) {
+        Long userId = (Long) httpRequest.getAttribute("userId");
+        if (cpuCores < 1 || ramGb < 0.5 || diskGb < 1 || durationMs < 60_000L) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Invalid resource or duration parameters"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+            availabilityService.findFeasibleSlots(userId, cpuCores, ramGb, diskGb, durationMs)
+        ));
     }
 }

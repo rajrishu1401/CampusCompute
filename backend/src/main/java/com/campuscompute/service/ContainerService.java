@@ -780,33 +780,6 @@ public class ContainerService {
     }
 
     /**
-     * Get cluster resource & duration availability combined with the student's remaining quota
-     */
-    @Transactional(readOnly = true)
-    public java.util.Map<String, Object> getClusterAvailabilityForUser(Long userId) {
-        User user = userService.getUserById(userId)
-            .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
-        Long orgId = user.getOrganization() != null ? user.getOrganization().getId() : null;
-
-        java.util.Map<String, Object> availability = schedulerService.getClusterAvailability(orgId);
-        QuotaService.QuotaInfo quota = quotaService.getRemainingQuota(user);
-
-        java.util.Map<String, Object> quotaMap = new java.util.LinkedHashMap<>();
-        quotaMap.put("maxContainers", user.getMaxContainers());
-        quotaMap.put("usedContainers", quota.usedContainers());
-        quotaMap.put("remainingContainers", quota.remainingContainers());
-        quotaMap.put("maxCpuCores", user.getMaxCpuCores());
-        quotaMap.put("usedCpuCores", quota.usedCpuCores());
-        quotaMap.put("remainingCpuCores", quota.remainingCpuCores());
-        quotaMap.put("maxRamGb", user.getMaxRamGb());
-        quotaMap.put("usedRamGb", quota.usedRamGb());
-        quotaMap.put("remainingRamGb", quota.remainingRamGb());
-
-        availability.put("userQuota", quotaMap);
-        return availability;
-    }
-
-    /**
      * Cleanup old stopped/deleted containers
      */
     public void cleanupOldContainers(int daysThreshold) {

@@ -735,7 +735,7 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
     \item \textbf{Login Page:} Username/password input, "Remember Me" checkbox, "Forgot Password" link
     \item \textbf{Dashboard:} Container list, resource usage summary, quick create button
     \item \textbf{Create Container Dialog:} Controls for CPU (1-8 cores), RAM (1-16GB), Disk (10-100GB), Workload Presets (Ubuntu, Nginx, Python, PostgreSQL, Node.js), and Required Duration (30m-24h / custom minutes) validated across lab free windows with pinpointed schedule/capacity diagnostics
-    \item \textbf{Resource \& Time Availability Tab (\texttt{/student/availability}):} Live view showing available CPU/RAM/Disk by duration window, per-node lab lock status, student remaining quota, and upcoming 48h class bookings with one-click duration prefill
+    \item \textbf{Resource \& Time Availability Tab (\texttt{/student/availability}):} Live 48-hour sweep-line availability view (\texttt{AvailabilityService}) showing visual node timeline bars, open ``From $\rightarrow$ To'' windows, active container expiration forecasts, maximum resources per duration, upcoming class schedules, and an interactive Earliest Window Feasibility Finder
     \item \textbf{Container Card:} Status badge (color-coded), container name, resource allocations, action buttons (Start, Stop, Restart, Delete, Open Terminal)
     \item \textbf{Web Terminal:} Full-screen terminal emulator with xterm.js, resize support, scrollback buffer
 \end{itemize}
@@ -799,7 +799,8 @@ The system follows a 3-tier architecture: Frontend layer (React SPA with termina
 \begin{verbatim}
 POST   /api/auth/login                  - User authentication (rate-limited)
 GET    /api/containers                  - List user containers
-GET    /api/containers/availability     - Cluster CPU/RAM & duration window availability
+GET    /api/containers/availability       - Cluster 48h timeline & "From -> To" availability
+GET    /api/containers/availability/check - Feasibility & earliest-window finder for specs
 POST   /api/containers                  - Create container (ports, env, cmd, duration)
 DELETE /api/containers/{id}             - Delete container
 POST   /api/containers/{id}/stop        - Stop container

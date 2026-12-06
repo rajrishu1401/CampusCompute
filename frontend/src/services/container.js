@@ -49,9 +49,17 @@ export const containerService = {
     return response.data;
   },
 
-  // Get live cluster resource & duration availability
+  // Get live cluster 48h timeline resource & duration availability
   getAvailability: async () => {
     const response = await api.get('/containers/availability');
+    return response.data;
+  },
+
+  // Find earliest feasible "From -> To" slots for a specific requirement
+  checkAvailability: async ({ cpuCores, ramGb, diskGb, durationMs }) => {
+    const response = await api.get('/containers/availability/check', {
+      params: { cpuCores, ramGb, diskGb, durationMs },
+    });
     return response.data;
   },
 };

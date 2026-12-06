@@ -7,6 +7,7 @@ import com.campuscompute.entity.Organization;
 import com.campuscompute.entity.Reservation;
 import com.campuscompute.entity.User;
 import com.campuscompute.exception.NoDeviceAvailableException;
+import com.campuscompute.repository.ContainerRepository;
 import com.campuscompute.repository.DeviceRepository;
 import com.campuscompute.repository.LabRepository;
 import com.campuscompute.repository.OrganizationRepository;
@@ -35,10 +36,13 @@ import static org.mockito.Mockito.*;
 class LabAndFacultyManagementTest {
 
     @Mock private ReservationRepository reservationRepository;
+    @Mock private ContainerRepository containerRepository;
     @Mock private LabRepository labRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private DeviceRepository deviceRepository;
     @Mock private UserRepository userRepository;
+    @Mock private QuotaService quotaService;
+    @Mock private UserService userService;
 
     @InjectMocks private ReservationService reservationService;
     @InjectMocks private LabService labService;
@@ -290,40 +294,41 @@ class LabAndFacultyManagementTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void schedulerService_getClusterAvailabilitySummarizesDurationsAndNodes() {
-        FirstAvailableStrategy firstAvailable = new FirstAvailableStrategy();
-        AdaptiveSchedulerStrategy adaptive = mock(AdaptiveSchedulerStrategy.class);
+    void availabilityService_buildsTimelineAndFindsEarliestFeasibleWindowAfterClassBooking() {
         WebSocketSessionManager sessionManager = mock(WebSocketSessionManager.class);
-        SchedulerService scheduler = new SchedulerService(
-                deviceRepository, reservationService, adaptive, firstAvailable, sessionManager
+        AvailabilityService availabilityService = new AvailabilityService(
+                deviceRepository, containerRepository, reservationService, quotaService, userService, sessionManager
         );
 
         Organization org = new Organization();
         org.setId(1L);
 
+        User student = new User();
+        student.setId(77L);
+        student.setOrganization(org);
+        student.setMaxContainers(3);
+        student.setMaxCpuCores(4);
+        student.setMaxRamGb(8);
+        when(userService.getUserById(77L)).thenReturn(Optional.of(student));
+        when(quotaService.getRemainingQuota(student)).thenReturn(new QuotaService.QuotaInfo(3, 4, 8, 0, 0, 0));
+
         User faculty = new User();
         faculty.setId(5L);
-        faculty.setFullName("Prof. Sharma");
+        faculty.setFullName("Krishna Bisht");
 
-        Lab limitedLab = new Lab();
-        limitedLab.setId(100L);
-        limitedLab.setName("SOCS LAB");
-        limitedLab.setIsActive(true);
-        limitedLab.setFaculty(faculty);
-
-        Lab closedLab = new Lab();
-        closedLab.setId(101L);
-        closedLab.setName("SOCS LAB 2");
-        closedLab.setIsActive(true);
-        closedLab.setFaculty(null);
+        Lab socsLab = new Lab();
+        socsLab.setId(100L);
+        socsLab.setName("SOCS LAB");
+        socsLab.setIsActive(true);
+        socsLab.setFaculty(faculty);
 
         Device labPc = new Device();
         labPc.setId(11L);
-        labPc.setHostname("LAB-PC-1");
+        labPc.setHostname("LAPTOP-IQ7I38PQ");
         labPc.setEnabled(true);
         labPc.setStatus(Device.DeviceStatus.ONLINE);
         labPc.setOrganization(org);
-        labPc.setLab(limitedLab);
+        labPc.setLab(socsLab);
         labPc.setTotalCpuCores(8);
         labPc.setUsedCpuCores(0);
         labPc.setTotalRamBytes(16L * 1024 * 1024 * 1024);
@@ -331,63 +336,44 @@ class LabAndFacultyManagementTest {
         labPc.setTotalDiskBytes(200L * 1024 * 1024 * 1024);
         labPc.setUsedDiskBytes(0L);
 
-        Device poolPc = new Device();
-        poolPc.setId(12L);
-        poolPc.setHostname("TSK");
-        poolPc.setEnabled(true);
-        poolPc.setStatus(Device.DeviceStatus.ONLINE);
-        poolPc.setOrganization(org);
-        poolPc.setLab(null);
-        poolPc.setTotalCpuCores(4);
-        poolPc.setUsedCpuCores(0);
-        poolPc.setTotalRamBytes(8L * 1024 * 1024 * 1024);
-        poolPc.setUsedRamBytes(0L);
-        poolPc.setTotalDiskBytes(100L * 1024 * 1024 * 1024);
-        poolPc.setUsedDiskBytes(0L);
-
-        Device closedPc = new Device();
-        closedPc.setId(13L);
-        closedPc.setHostname("CLOSED-PC");
-        closedPc.setEnabled(true);
-        closedPc.setStatus(Device.DeviceStatus.ONLINE);
-        closedPc.setOrganization(org);
-        closedPc.setLab(closedLab);
-        closedPc.setTotalCpuCores(16);
-        closedPc.setUsedCpuCores(0);
-        closedPc.setTotalRamBytes(32L * 1024 * 1024 * 1024);
-        closedPc.setUsedRamBytes(0L);
-        closedPc.setTotalDiskBytes(500L * 1024 * 1024 * 1024);
-        closedPc.setUsedDiskBytes(0L);
-
         WebSocketSession wsSession = mock(WebSocketSession.class);
         when(sessionManager.getSession(11L)).thenReturn(Optional.of(wsSession));
-        when(sessionManager.getSession(12L)).thenReturn(Optional.of(wsSession));
-        when(sessionManager.getSession(13L)).thenReturn(Optional.of(wsSession));
-        when(deviceRepository.findByOrganizationIdWithLabDetails(1L)).thenReturn(List.of(labPc, poolPc, closedPc));
+        when(deviceRepository.findByOrganizationIdWithLabDetails(1L)).thenReturn(List.of(labPc));
+        when(containerRepository.findByDeviceIdAndStatusIn(eq(11L), any())).thenReturn(List.of());
 
-        Reservation upcoming = new Reservation();
-        upcoming.setRecurring(false);
-        upcoming.setDescription("AI Lab Practical");
-        upcoming.setLabName("SOCS LAB");
-        upcoming.setTimeZone("Asia/Kolkata");
-        LocalDateTime nowIst = LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata"));
-        upcoming.setStartTime(nowIst.plusMinutes(45));
-        upcoming.setEndTime(nowIst.plusMinutes(105));
-        when(reservationRepository.findByLabId(100L)).thenReturn(List.of(upcoming));
+        // Fixed Instant: 2026-12-06T12:50:00Z == 18:20 IST, while class booking runs 18:00 - 19:00 IST
+        Instant fixedNow = Instant.parse("2026-12-06T12:50:00Z");
+        Reservation activeBooking = new Reservation();
+        activeBooking.setRecurring(false);
+        activeBooking.setDescription("Placement OA");
+        activeBooking.setLabName("SOCS LAB");
+        activeBooking.setTimeZone("Asia/Kolkata");
+        activeBooking.setStartTime(LocalDateTime.of(2026, 12, 6, 18, 0));
+        activeBooking.setEndTime(LocalDateTime.of(2026, 12, 6, 19, 0));
+        when(reservationRepository.findByLabId(100L)).thenReturn(List.of(activeBooking));
 
-        java.util.Map<String, Object> avail = scheduler.getClusterAvailability(1L);
+        // 1) Overview shows 0 free now AND earliest future opening in ~40m (19:00 IST)
+        java.util.Map<String, Object> avail = availabilityService.getClusterAvailabilityForUser(77L, fixedNow);
         java.util.Map<String, Object> summary = (java.util.Map<String, Object>) avail.get("summary");
-        assertEquals(2, summary.get("freeNowNodes"));
-        assertEquals(1, summary.get("closedLabNodes"));
-        assertEquals(8, summary.get("maxSingleNodeCpuFree"));
+        assertEquals(0, summary.get("freeNowNodes"));
+        assertEquals(1, summary.get("bookedNowNodes"));
+        java.util.Map<String, Object> earliest = (java.util.Map<String, Object>) summary.get("earliestFutureAvailable");
+        assertNotNull(earliest);
+        assertEquals("LAPTOP-IQ7I38PQ", earliest.get("hostname"));
+        assertEquals(40L, ((Number) earliest.get("minutesUntilOpen")).longValue());
 
-        List<java.util.Map<String, Object>> matrix = (List<java.util.Map<String, Object>>) avail.get("durationMatrix");
-        // 30 minutes -> 2 nodes (max 8 CPU), 2 hours -> 1 node (TSK only, 4 CPU)
-        java.util.Map<String, Object> row30m = matrix.get(0);
-        java.util.Map<String, Object> row2h = matrix.get(2);
-        assertEquals(2, row30m.get("eligibleNodes"));
-        assertEquals(8, row30m.get("maxCpuCores"));
-        assertEquals(1, row2h.get("eligibleNodes"));
-        assertEquals(4, row2h.get("maxCpuCores"));
+        // 2) Feasibility finder returns AVAILABLE_LATER for 4 cores / 8 GB / 3h starting right after class
+        java.util.Map<String, Object> check = availabilityService.findFeasibleSlots(
+                77L, 4, 8.0, 20L, 3L * 60 * 60 * 1000, fixedNow);
+        assertEquals("AVAILABLE_LATER", check.get("status"));
+        assertEquals(false, check.get("availableNow"));
+        List<java.util.Map<String, Object>> matches = (List<java.util.Map<String, Object>>) check.get("matchingSlots");
+        assertEquals(1, matches.size());
+        assertEquals(40L, ((Number) matches.get(0).get("minutesUntilStart")).longValue());
+
+        // 3) Requesting 32 cores / 64 GB returns HARDWARE_EXCEEDED
+        java.util.Map<String, Object> tooBig = availabilityService.findFeasibleSlots(
+                77L, 32, 64.0, 20L, 60L * 60 * 1000, fixedNow);
+        assertEquals("HARDWARE_EXCEEDED", tooBig.get("status"));
     }
 }

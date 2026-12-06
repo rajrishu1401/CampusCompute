@@ -126,10 +126,22 @@ function Containers() {
 
   useEffect(() => {
     const durationParam = Number(searchParams.get('durationMs'));
-    if (durationParam && durationParam >= 300000) {
-      const matchesPreset = DURATION_OPTIONS.some((opt) => opt.ms === durationParam);
-      setCustomMinutesMode(!matchesPreset);
-      setNewContainer((prev) => ({ ...prev, lifetimeMs: durationParam }));
+    const cpuParam = Number(searchParams.get('cpu'));
+    const ramGbParam = Number(searchParams.get('ramGb'));
+    const diskGbParam = Number(searchParams.get('diskGb'));
+
+    if ((durationParam && durationParam >= 300000) || cpuParam >= 1 || ramGbParam >= 1 || diskGbParam >= 10) {
+      if (durationParam && durationParam >= 300000) {
+        const matchesPreset = DURATION_OPTIONS.some((opt) => opt.ms === durationParam);
+        setCustomMinutesMode(!matchesPreset);
+      }
+      setNewContainer((prev) => ({
+        ...prev,
+        ...(durationParam && durationParam >= 300000 ? { lifetimeMs: durationParam } : {}),
+        ...(cpuParam >= 1 ? { cpuCores: Math.min(8, Math.max(1, cpuParam)) } : {}),
+        ...(ramGbParam >= 1 ? { ramBytes: Math.min(16, Math.max(1, Math.round(ramGbParam))) * GB_BYTES } : {}),
+        ...(diskGbParam >= 10 ? { diskBytes: Math.min(100, Math.max(10, Math.round(diskGbParam))) * GB_BYTES } : {}),
+      }));
       setCreateError('');
       setCreateDialog(true);
       setSearchParams({}, { replace: true });
