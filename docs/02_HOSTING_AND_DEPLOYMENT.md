@@ -26,7 +26,7 @@ This eliminates the need for expensive institutional server racks to run the das
 ### 3. Relational Database — Neon Serverless PostgreSQL
 - **Deployment Target:** Hosted on **Neon Cloud (PostgreSQL 15+)** using encrypted SSL connections.
 - **Managed Persistence:** Holds organizations, role accounts, lab metadata, enrolled devices, container definitions, active runtime state, enrollment tokens, and recurring/one-time timetable bookings.
-- **High-Integrity Relations:** Uses UUID identifiers, foreign-key references, and automated connection pooling via HikariCP so concurrent heartbeats from dozens of lab nodes never exhaust database connections.
+- **High-Integrity Relations:** Uses `Long` (`BIGINT`) primary keys, foreign-key references (`faculty_id`, `lab_id`, `device_id`, `organization_id`), cryptographic per-node `deviceSecret` credentials, and automated connection pooling via HikariCP so concurrent heartbeats from dozens of lab nodes never exhaust database connections.
 
 ### 4. Installer Distribution & Agent Self-Updates — GitHub Releases
 - **Deployment Target:** **GitHub Releases** acts as the canonical distribution hub for both initial machine onboarding and silent agent upgrades.

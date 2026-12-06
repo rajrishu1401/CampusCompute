@@ -110,3 +110,35 @@ Faculty authority is intentionally **lab-scoped**: database queries join `Contai
 1. **Ephemeral Container Filesystems:** Work inside containers stays on local Docker overlays; if a container expires beyond its duration and is cleaned up, unsaved workspace data does not automatically sync across hosts yet (*Future: NFS / institutional MinIO persistent volumes*).
 2. **CPU/RAM Compute Only:** Current scheduling governs CPU, RAM, and disk; discrete GPU VRAM allocation is not yet exposed (*Future: `nvidia-smi` GPU telemetry & CUDA tiering*).
 3. **Single-Node Affinity (No Live Container Migration):** A container stays bound to its launch host until stopped/deleted; if a faculty class starts unexpectedly *earlier* than an already-running student container's end time, graceful live checkpoint/migration across hosts is not automatic (*Future: CRIU checkpointing & 10-minute WebSocket pre-emption warnings*).
+
+---
+
+## Part 6: UPES End-Term Rubric Defense (Core Computational Skills & Test Cases)
+
+The UPES End-Term evaluation awards **50 Marks** across Theoretical Knowledge (`5`), Computational Knowledge (`5`), Test Case & Deployment (`10`), Soft Skills (`10`), Report (`5`), and an unmoderated **Core Computational Skills (`15 Marks`)** block required for an **O grade**. Use the mapping below when evaluators ask how core CS fundamentals operate inside the implemented codebase.
+
+### Core Computational Skills (15 Marks) Mapped to Codebase Primitives
+- **Operating Systems & Kernel Isolation:**
+  - Container sandboxing uses Linux kernel **cgroups** (`cpu_quota`, `mem_limit`, `pids_limit`) and **namespaces** with dropped capabilities (`--cap-drop=ALL`) and `no-new-privileges`, preventing fork bombs or host privilege escalation.
+  - On Windows lab nodes, background agents run inside **Session 0** (non-interactive NSSM service before user login). To prevent Docker Desktop stalling on Session 0 or battery power, onboarding creates a SYSTEM-level Scheduled Task (`CampusComputeStartDocker`) with battery execution permitted and communicates over the local Named Pipe (`npipe:////./pipe/docker_engine`).
+- **Computer Networks, OSI Layers & IPC:**
+  - Campus PCs sit behind institutional NAT routers without static IPs; the Python agent initiates an outbound TLS Layer-7 **WebSocket (`WSS` on TCP Port `443`)** connection (`/ws/agent`).
+  - Browser terminals multiplex **PTY** I/O streams over `/ws/terminal/{containerId}`, HTTP services use ephemeral **Cloudflare Quick Tunnels** (`cloudflared` loopback proxies to `127.0.0.1`), and binary TCP protocols (PostgreSQL `5432`) multiplex base64 frames (`TUNNEL_OPEN`, `TUNNEL_DATA`, `TUNNEL_CLOSE`) over `/ws/tunnel/{containerId}/{port}`.
+- **DBMS, Relational Integrity & Query Optimization:**
+  - Neon PostgreSQL stores multi-tenant entities with `Long` primary keys and nullable foreign keys (`Lab.faculty` nullable for `CLOSED` labs; `Device.lab` nullable for 24/7 standalone pool nodes), backed by **HikariCP** connection pooling.
+  - Lab Faculty container queries (`findByDeviceLabFacultyIdWithDetails`) use eager **`LEFT JOIN FETCH`** chains across `Device`, `Lab`, `Faculty`, `User`, and `Organization` to eliminate Hibernate N+1 queries and lazy proxy serialization errors.
+  - Startup bean `SchemaConstraintInitializer` inspects `pg_constraint` metadata on boot and idempotently synchronizes enum `CHECK` constraints across rolling cloud deployments.
+- **Concurrency, Scheduling Algorithms & Complexity:**
+  - **Adaptive Placement (`AdaptiveSchedulerStrategy`):** Combines hard governance stream filters (offline, closed/no-faculty lab, full `[now, now + lifetimeMs]` overlap in IANA `ZoneId`) with a 5-factor weighted score (`0.30 CPU + 0.30 RAM + 0.20 Load + 0.15 ReservationProximity + 0.05 Reliability`) and throws diagnostic `NoDeviceAvailableException` on miss.
+  - **48h Sweep-Line Solver (`AvailabilityService`):** Sorts booking and `expiresAt` boundary events in `O(E log E)` time (`< 5 ms` per org) and walks contiguous `FREE` segments (`findFeasibleSlots`) to populate Duration Matrices (`30m`–`24h`).
+  - **Thread Safety & Asynchronous I/O:** Spring `@Scheduled` background threads sweep expired TTL containers every `5 minutes` (`300000 ms`) and stale `90-second` node heartbeats; brute-force defense uses a sliding-window IP rate limiter (`5 attempts/min -> HTTP 429`); the Python edge agent runs non-blocking `asyncio` coroutines for concurrent heartbeats, PTY shells, and `cloudflared` subprocesses.
+
+### Success vs. Failure Test Cases for Evaluator Defense (10 Marks)
+| Category | Test Scenario Executed | Expected & Observed Outcome |
+| :--- | :--- | :--- |
+| **Success Case** | Launch 25-min container in `SOCS LAB` finishing before 18:00 IST class | Placed on highest-scoring PC with exact pre-class `expiresAt` (`PASSED`). |
+| **Failure / Conflict** | Launch 1-hr container at 17:30 IST overlapping 18:00 "Placement OA" booking | Rejected deterministically by `SchedulerService`; Restart Guard also blocks stopped container restarts (`PASSED`). |
+| **Failure / Closed Lab** | Attempt container launch or restart on host inside faculty-less `SOCS LAB 2` | Blocked with explicit `CLOSED (No Faculty)` reason while standalone `TSK` stays open (`PASSED`). |
+| **RBAC / Scope Check** | Lab Faculty opens `/faculty/containers` across `SOCS LAB` + standalone `TSK` | Displays and permits Stop/Delete strictly for `SOCS LAB` containers; zero access to `TSK` (`PASSED`). |
+| **Security Throttle** | Submit 6 invalid login attempts within 60 seconds from one IP | First 5 return `HTTP 401`; 6th returns `HTTP 429` (`AuthRateLimiterAndAccessTest`, `PASSED`). |
+| **OTA & Resilience** | Simulate agent update zip via GitHub Release & kill Docker container directly | `updater.py` validates via `compileall`, keeps `config.yaml`/containers, restarts cleanly; next 30s `docker ps` heartbeat syncs DB (`PASSED`). |

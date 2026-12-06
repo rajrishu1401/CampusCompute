@@ -47,7 +47,7 @@ CampusCompute uses a modern, decoupled distributed stack chosen for cross-platfo
 ### 3. Persistence Layer (Database)
 | Technology | Role in CampusCompute | Why It Was Chosen |
 | :--- | :--- | :--- |
-| **PostgreSQL 15+ (Neon)** | Primary relational source of truth | Strong ACID transactional safety for resource accounting, UUID primary keys, and time-zone aware reservations. |
+| **PostgreSQL 15+ (Neon)** | Primary relational source of truth | Strong ACID transactional safety for resource accounting, `Long` (`BIGINT`) relational primary keys, and time-zone aware reservations. |
 | **HikariCP** | High-throughput JDBC connection pooling | Minimizes cloud database handshake latency during parallel student requests and agent heartbeats. |
 
 ### 4. Campus Edge Compute Agent & Windows Installer
