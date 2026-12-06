@@ -303,6 +303,55 @@ public class DeviceService {
     }
 
     /**
+     * Sync real device hardware capacities, load percentages, and versions reported by the agent
+     */
+    public void updateDeviceTelemetry(
+        Long deviceId,
+        Integer totalCpuCores,
+        Long totalRamBytes,
+        Long totalDiskBytes,
+        Double cpuLoadPercent,
+        Double ramLoadPercent,
+        String agentVersion,
+        String dockerVersion
+    ) {
+        deviceRepository.findById(deviceId).ifPresent(device -> {
+            boolean changed = false;
+            if (totalCpuCores != null && totalCpuCores > 0 && !totalCpuCores.equals(device.getTotalCpuCores())) {
+                device.setTotalCpuCores(totalCpuCores);
+                changed = true;
+            }
+            if (totalRamBytes != null && totalRamBytes > 0 && !totalRamBytes.equals(device.getTotalRamBytes())) {
+                device.setTotalRamBytes(totalRamBytes);
+                changed = true;
+            }
+            if (totalDiskBytes != null && totalDiskBytes > 0 && !totalDiskBytes.equals(device.getTotalDiskBytes())) {
+                device.setTotalDiskBytes(totalDiskBytes);
+                changed = true;
+            }
+            if (cpuLoadPercent != null) {
+                device.setCpuLoadPercent(cpuLoadPercent);
+                changed = true;
+            }
+            if (ramLoadPercent != null) {
+                device.setRamLoadPercent(ramLoadPercent);
+                changed = true;
+            }
+            if (agentVersion != null && !agentVersion.isBlank() && !agentVersion.equals(device.getAgentVersion())) {
+                device.setAgentVersion(agentVersion.trim());
+                changed = true;
+            }
+            if (dockerVersion != null && !dockerVersion.isBlank() && !dockerVersion.equals(device.getDockerVersion())) {
+                device.setDockerVersion(dockerVersion.trim());
+                changed = true;
+            }
+            if (changed) {
+                deviceRepository.save(device);
+            }
+        });
+    }
+
+    /**
      * Reconcile database container statuses with the live running Docker containers reported by the agent.
      * Prevents OTA restarts or brief network drops from leaving running Docker containers marked STOPPED.
      */

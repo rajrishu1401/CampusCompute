@@ -480,26 +480,43 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
      */
     private void updateDeviceMetrics(Long deviceId, Map<String, Object> metrics) {
         try {
-            // Extract metrics
+            // Support both flat HEARTBEAT keys and nested METRICS_UPDATE keys
             Double cpuPercent = getDoubleValue(metrics, "cpu_percent");
-            Long ramUsedBytes = getLongValue(metrics, "ram_used_bytes");
-            Long diskUsedBytes = getLongValue(metrics, "disk_used_bytes");
-            Integer containerCount = getIntegerValue(metrics, "container_count");
+            Double ramPercent = getDoubleValue(metrics, "ram_percent");
+            Integer totalCpuCores = getIntegerValue(metrics, "total_cpu_cores");
+            Long totalRamBytes = getLongValue(metrics, "total_ram_bytes");
+            Long totalDiskBytes = getLongValue(metrics, "total_disk_bytes");
+
+            if (metrics.get("cpu") instanceof Map<?, ?> cpuMap) {
+                if (totalCpuCores == null) totalCpuCores = getIntegerValue(cpuMap, "total_cores");
+                if (cpuPercent == null) cpuPercent = getDoubleValue(cpuMap, "current_load_percent");
+            }
+            if (metrics.get("memory") instanceof Map<?, ?> memMap) {
+                if (totalRamBytes == null) totalRamBytes = getLongValue(memMap, "total_bytes");
+                if (ramPercent == null) ramPercent = getDoubleValue(memMap, "used_percent");
+            }
+            if (metrics.get("disk") instanceof Map<?, ?> diskMap) {
+                if (totalDiskBytes == null) totalDiskBytes = getLongValue(diskMap, "total_bytes");
+            }
+
             Object ipObj = metrics.get("ip_address");
             if (ipObj instanceof String ipStr && !ipStr.isBlank()) {
                 deviceService.updateDeviceIp(deviceId, ipStr);
             }
-            
-            // Update device
-            if (cpuPercent != null || ramUsedBytes != null || diskUsedBytes != null || containerCount != null) {
-                // Update used resources
-                Device device = deviceService.getDeviceById(deviceId).orElse(null);
-                if (device != null) {
-                    // Note: In production, you'd want to track these in a separate metrics table
-                    log.debug("Updated metrics for device {}: CPU={}%, RAM={} bytes, Disk={} bytes, Containers={}", 
-                        deviceId, cpuPercent, ramUsedBytes, diskUsedBytes, containerCount);
-                }
-            }
+
+            String agentVersion = metrics.get("agent_version") != null ? metrics.get("agent_version").toString() : null;
+            String dockerVersion = metrics.get("docker_version") != null ? metrics.get("docker_version").toString() : null;
+
+            deviceService.updateDeviceTelemetry(
+                deviceId,
+                totalCpuCores,
+                totalRamBytes,
+                totalDiskBytes,
+                cpuPercent,
+                ramPercent,
+                agentVersion,
+                dockerVersion
+            );
         } catch (Exception e) {
             log.error("Error updating device metrics: {}", e.getMessage(), e);
         }
@@ -616,7 +633,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
     
     // Helper methods to extract values from metrics map
     
-    private Double getDoubleValue(Map<String, Object> map, String key) {
+    private Double getDoubleValue(Map<?, ?> map, String key) {
         Object value = map.get(key);
         if (value instanceof Number) {
             return ((Number) value).doubleValue();
@@ -624,7 +641,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         return null;
     }
     
-    private Long getLongValue(Map<String, Object> map, String key) {
+    private Long getLongValue(Map<?, ?> map, String key) {
         Object value = map.get(key);
         if (value instanceof Number) {
             return ((Number) value).longValue();
@@ -632,7 +649,7 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         return null;
     }
     
-    private Integer getIntegerValue(Map<String, Object> map, String key) {
+    private Integer getIntegerValue(Map<?, ?> map, String key) {
         Object value = map.get(key);
         if (value instanceof Number) {
             return ((Number) value).intValue();
