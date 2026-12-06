@@ -299,4 +299,15 @@ public class ContainerController {
         ContainerService.UserResourceUsage usage = containerService.getUserResourceUsage(userId);
         return ResponseEntity.ok(ApiResponse.success(usage));
     }
+
+    /**
+     * GET /api/containers/availability
+     * Get live cluster CPU/RAM/Disk & time-window availability for the current user's organization
+     */
+    @GetMapping("/availability")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> getClusterAvailability(HttpServletRequest httpRequest) {
+        Long userId = (Long) httpRequest.getAttribute("userId");
+        java.util.Map<String, Object> availability = containerService.getClusterAvailabilityForUser(userId);
+        return ResponseEntity.ok(ApiResponse.success(availability));
+    }
 }

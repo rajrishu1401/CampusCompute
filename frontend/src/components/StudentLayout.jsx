@@ -23,6 +23,7 @@ import {
   Menu as MenuIcon,
   Dashboard,
   CloudQueue,
+  EventAvailable,
   Logout,
 } from '@mui/icons-material';
 import { logout } from '../store/authSlice';
@@ -57,6 +58,7 @@ function StudentLayout({ children }) {
   const menuItems = [
     { text: 'Dashboard', icon: <Dashboard />, path: '/student' },
     { text: 'Containers', icon: <CloudQueue />, path: '/student/containers' },
+    { text: 'Availability', icon: <EventAvailable />, path: '/student/availability' },
   ];
 
   const drawer = (

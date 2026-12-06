@@ -13,10 +13,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -287,6 +292,242 @@ public class SchedulerService {
         return false;
     }
     
+    /**
+     * Compute real-time cluster resource and time-window availability for an organization's compute nodes.
+     */
+    public Map<String, Object> getClusterAvailability(Long organizationId) {
+        Instant now = Instant.now();
+        long sevenDaysMs = 7L * 24 * 60 * 60 * 1000;
+        long fortyEightHoursMs = 48L * 60 * 60 * 1000;
+
+        List<Device> orgDevices = organizationId != null
+            ? deviceRepository.findByOrganizationIdWithLabDetails(organizationId)
+            : deviceRepository.findOnlineDevicesWithLabDetails();
+
+        Map<Long, List<ReservationService.UpcomingLabSlot>> slotsByLab = new HashMap<>();
+        List<Map<String, Object>> nodeList = new ArrayList<>();
+        List<ReservationService.UpcomingLabSlot> upcomingSchedules = new ArrayList<>();
+
+        int totalNodes = orgDevices.size();
+        int onlineNodes = 0;
+        int freeUnlimitedNodes = 0;
+        int freeLimitedNodes = 0;
+        int bookedNowNodes = 0;
+        int closedLabNodes = 0;
+        int offlineNodes = 0;
+        int maxSingleCpuFree = 0;
+        double maxSingleRamFreeGb = 0.0;
+
+        for (Device d : orgDevices) {
+            boolean isOnline = d.getStatus() == Device.DeviceStatus.ONLINE
+                && Boolean.TRUE.equals(d.getEnabled())
+                && sessionManager.getSession(d.getId()).isPresent();
+
+            if (isOnline) {
+                onlineNodes++;
+            }
+
+            int totalCpu = d.getTotalCpuCores() != null ? d.getTotalCpuCores() : 0;
+            int usedCpu = d.getUsedCpuCores() != null ? d.getUsedCpuCores() : 0;
+            int availCpu = Math.max(0, totalCpu - usedCpu);
+
+            long totalRamB = d.getTotalRamBytes() != null ? d.getTotalRamBytes() : 0L;
+            long usedRamB = d.getUsedRamBytes() != null ? d.getUsedRamBytes() : 0L;
+            long availRamB = Math.max(0L, totalRamB - usedRamB);
+
+            long totalDiskB = d.getTotalDiskBytes() != null ? d.getTotalDiskBytes() : 0L;
+            long usedDiskB = d.getUsedDiskBytes() != null ? d.getUsedDiskBytes() : 0L;
+            long availDiskB = Math.max(0L, totalDiskB - usedDiskB);
+
+            com.campuscompute.entity.Lab lab = d.getLab();
+            boolean inLab = lab != null;
+            String labName = inLab ? lab.getName() : "Unassigned Pool";
+            String facultyName = (inLab && lab.getFaculty() != null)
+                ? (lab.getFaculty().getFullName() != null ? lab.getFaculty().getFullName() : lab.getFaculty().getUsername())
+                : null;
+
+            String availabilityStatus;
+            String statusMessage;
+            Long freeMinutes = null;
+            String nextBookingTitle = null;
+            String nextBookingStart = null;
+            String nextBookingEnd = null;
+
+            if (!isOnline) {
+                availabilityStatus = "OFFLINE";
+                statusMessage = "Node offline";
+                freeMinutes = 0L;
+                offlineNodes++;
+            } else if (inLab && (!Boolean.TRUE.equals(lab.getIsActive()) || lab.getFaculty() == null)) {
+                availabilityStatus = "CLOSED";
+                statusMessage = !Boolean.TRUE.equals(lab.getIsActive())
+                    ? "Lab inactive"
+                    : "Closed (No lab faculty assigned)";
+                freeMinutes = 0L;
+                closedLabNodes++;
+            } else if (inLab) {
+                List<ReservationService.UpcomingLabSlot> labSlots = slotsByLab.computeIfAbsent(
+                    lab.getId(),
+                    id -> reservationService.getUpcomingSlotsForLab(id, now, sevenDaysMs)
+                );
+                if (!labSlots.isEmpty()) {
+                    ReservationService.UpcomingLabSlot first = labSlots.get(0);
+                    nextBookingTitle = first.description();
+                    nextBookingStart = first.startTime().toString();
+                    nextBookingEnd = first.endTime().toString();
+                    if (first.activeNow()) {
+                        availabilityStatus = "BOOKED_NOW";
+                        long minsUntilFree = Math.max(1L, Duration.between(now, first.endTime()).toMinutes());
+                        statusMessage = "Booked now (" + first.description() + ") for " + formatDuration(minsUntilFree * 60_000L);
+                        freeMinutes = 0L;
+                        bookedNowNodes++;
+                    } else {
+                        availabilityStatus = "FREE_LIMITED";
+                        freeMinutes = Math.max(0L, Duration.between(now, first.startTime()).toMinutes());
+                        statusMessage = "Free for " + formatDuration(freeMinutes * 60_000L) + " before " + first.description();
+                        freeLimitedNodes++;
+                    }
+                } else {
+                    availabilityStatus = "FREE_UNLIMITED";
+                    statusMessage = "Free (No upcoming bookings in next 7 days)";
+                    freeUnlimitedNodes++;
+                }
+            } else {
+                availabilityStatus = "FREE_UNLIMITED";
+                statusMessage = "Free (Always available — Unassigned Pool)";
+                freeUnlimitedNodes++;
+            }
+
+            boolean freeNow = "FREE_UNLIMITED".equals(availabilityStatus) || "FREE_LIMITED".equals(availabilityStatus);
+            if (freeNow) {
+                if (availCpu > maxSingleCpuFree) maxSingleCpuFree = availCpu;
+                double availRamGb = availRamB / (1024.0 * 1024 * 1024);
+                if (availRamGb > maxSingleRamFreeGb) maxSingleRamFreeGb = availRamGb;
+            }
+
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", d.getId());
+            node.put("hostname", d.getHostname());
+            node.put("labName", labName);
+            node.put("inLab", inLab);
+            node.put("facultyName", facultyName);
+            node.put("availabilityStatus", availabilityStatus);
+            node.put("statusMessage", statusMessage);
+            node.put("freeMinutes", freeMinutes);
+            node.put("nextBookingTitle", nextBookingTitle);
+            node.put("nextBookingStart", nextBookingStart);
+            node.put("nextBookingEnd", nextBookingEnd);
+            node.put("totalCpuCores", totalCpu);
+            node.put("usedCpuCores", usedCpu);
+            node.put("availableCpuCores", availCpu);
+            node.put("totalRamGb", roundOneDecimal(totalRamB / (1024.0 * 1024 * 1024)));
+            node.put("availableRamGb", roundOneDecimal(availRamB / (1024.0 * 1024 * 1024)));
+            node.put("totalDiskGb", Math.round(totalDiskB / (1024.0 * 1024 * 1024)));
+            node.put("availableDiskGb", Math.round(availDiskB / (1024.0 * 1024 * 1024)));
+            node.put("cpuLoadPercent", d.getCpuLoadPercent() != null ? roundOneDecimal(d.getCpuLoadPercent()) : 0.0);
+            nodeList.add(node);
+        }
+
+        // Collect 48h upcoming schedules per unique active lab
+        Instant fortyEightHorizon = now.plusMillis(fortyEightHoursMs);
+        slotsByLab.values().forEach(list -> list.stream()
+            .filter(s -> s.startTime().isBefore(fortyEightHorizon))
+            .forEach(upcomingSchedules::add));
+        upcomingSchedules.sort(Comparator.comparing(ReservationService.UpcomingLabSlot::startTime));
+
+        // Sort nodes with best-available first
+        Map<String, Integer> statusOrder = Map.of(
+            "FREE_UNLIMITED", 0,
+            "FREE_LIMITED", 1,
+            "BOOKED_NOW", 2,
+            "CLOSED", 3,
+            "OFFLINE", 4
+        );
+        nodeList.sort(Comparator.comparingInt(n -> statusOrder.getOrDefault((String) n.get("availabilityStatus"), 5)));
+
+        // Compute duration matrix buckets
+        long[][] buckets = {
+            { 30L * 60_000L },
+            { 60L * 60_000L },
+            { 2L * 60L * 60_000L },
+            { 4L * 60L * 60_000L },
+            { 8L * 60L * 60_000L },
+            { 12L * 60L * 60_000L },
+            { 24L * 60L * 60_000L },
+        };
+        String[] bucketLabels = { "30 minutes", "1 hour", "2 hours", "4 hours", "8 hours", "12 hours", "24 hours" };
+
+        List<Map<String, Object>> durationMatrix = new ArrayList<>();
+        for (int i = 0; i < buckets.length; i++) {
+            long durMs = buckets[i][0];
+            long reqMins = durMs / 60_000L;
+            int eligibleCount = 0;
+            int maxCpu = 0;
+            double maxRam = 0.0;
+            long maxDisk = 0L;
+
+            for (Map<String, Object> n : nodeList) {
+                String st = (String) n.get("availabilityStatus");
+                Long fm = (Long) n.get("freeMinutes");
+                boolean fitsTime = "FREE_UNLIMITED".equals(st) || ("FREE_LIMITED".equals(st) && fm != null && fm >= reqMins);
+                if (fitsTime) {
+                    eligibleCount++;
+                    int c = (int) n.get("availableCpuCores");
+                    double r = (double) n.get("availableRamGb");
+                    long disk = ((Number) n.get("availableDiskGb")).longValue();
+                    if (c > maxCpu) maxCpu = c;
+                    if (r > maxRam) maxRam = r;
+                    if (disk > maxDisk) maxDisk = disk;
+                }
+            }
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("label", bucketLabels[i]);
+            row.put("durationMs", durMs);
+            row.put("eligibleNodes", eligibleCount);
+            row.put("maxCpuCores", maxCpu);
+            row.put("maxRamGb", maxRam);
+            row.put("maxDiskGb", maxDisk);
+            durationMatrix.add(row);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalNodes", totalNodes);
+        summary.put("onlineNodes", onlineNodes);
+        summary.put("freeNowNodes", freeUnlimitedNodes + freeLimitedNodes);
+        summary.put("freeUnlimitedNodes", freeUnlimitedNodes);
+        summary.put("freeLimitedNodes", freeLimitedNodes);
+        summary.put("bookedNowNodes", bookedNowNodes);
+        summary.put("closedLabNodes", closedLabNodes);
+        summary.put("offlineNodes", offlineNodes);
+        summary.put("maxSingleNodeCpuFree", maxSingleCpuFree);
+        summary.put("maxSingleNodeRamFreeGb", roundOneDecimal(maxSingleRamFreeGb));
+
+        List<Map<String, Object>> schedulesDto = upcomingSchedules.stream().map(s -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("labId", s.labId());
+            m.put("labName", s.labName());
+            m.put("description", s.description());
+            m.put("startTime", s.startTime().toString());
+            m.put("endTime", s.endTime().toString());
+            m.put("activeNow", s.activeNow());
+            m.put("recurring", s.recurring());
+            return m;
+        }).toList();
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("generatedAt", now.toString());
+        response.put("summary", summary);
+        response.put("durationMatrix", durationMatrix);
+        response.put("nodes", nodeList);
+        response.put("upcomingSchedules", schedulesDto);
+        return response;
+    }
+
+    private double roundOneDecimal(double val) {
+        return Math.round(val * 10.0) / 10.0;
+    }
+
     /**
      * Get currently configured strategy
      */

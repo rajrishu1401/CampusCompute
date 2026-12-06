@@ -22,6 +22,7 @@ import FacultyDashboard from './pages/faculty/Dashboard';
 // Student Pages
 import StudentDashboard from './pages/student/Dashboard';
 import StudentContainers from './pages/student/Containers';
+import StudentAvailability from './pages/student/Availability';
 import StudentTerminal from './pages/student/Terminal';
 
 const theme = createTheme({
@@ -141,6 +142,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['STUDENT']}>
                 <StudentContainers />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/availability"
+            element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <StudentAvailability />
               </ProtectedRoute>
             }
           />

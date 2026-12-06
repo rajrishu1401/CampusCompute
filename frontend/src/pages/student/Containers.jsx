@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -99,6 +99,7 @@ const DURATION_OPTIONS = [
 
 function Containers() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -122,6 +123,18 @@ function Containers() {
   const [targetPort, setTargetPort] = useState('80');
   const [exposing, setExposing] = useState(false);
   const [accessError, setAccessError] = useState('');
+
+  useEffect(() => {
+    const durationParam = Number(searchParams.get('durationMs'));
+    if (durationParam && durationParam >= 300000) {
+      const matchesPreset = DURATION_OPTIONS.some((opt) => opt.ms === durationParam);
+      setCustomMinutesMode(!matchesPreset);
+      setNewContainer((prev) => ({ ...prev, lifetimeMs: durationParam }));
+      setCreateError('');
+      setCreateDialog(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     fetchContainers();

@@ -49,6 +49,12 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     List<Device> findOnlineDevicesWithLabDetails();
 
     /**
+     * Find all devices in an organization with lab & managing faculty eagerly fetched
+     */
+    @Query("SELECT d FROM Device d LEFT JOIN FETCH d.lab l LEFT JOIN FETCH l.faculty WHERE d.organization.id = :organizationId")
+    List<Device> findByOrganizationIdWithLabDetails(@Param("organizationId") Long organizationId);
+
+    /**
      * Find devices by lab name
      */
     List<Device> findByLabName(String labName);

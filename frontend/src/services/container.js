@@ -48,4 +48,10 @@ export const containerService = {
     const response = await api.delete(`/containers/${id}/expose/${port}`);
     return response.data;
   },
+
+  // Get live cluster resource & duration availability
+  getAvailability: async () => {
+    const response = await api.get('/containers/availability');
+    return response.data;
+  },
 };

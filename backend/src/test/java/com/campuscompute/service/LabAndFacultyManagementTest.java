@@ -287,4 +287,107 @@ class LabAndFacultyManagementTest {
         assertTrue(capEx.getMessage().contains("exceed currently available capacity"));
         assertTrue(capEx.getMessage().contains("LAB-PC-1"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void schedulerService_getClusterAvailabilitySummarizesDurationsAndNodes() {
+        FirstAvailableStrategy firstAvailable = new FirstAvailableStrategy();
+        AdaptiveSchedulerStrategy adaptive = mock(AdaptiveSchedulerStrategy.class);
+        WebSocketSessionManager sessionManager = mock(WebSocketSessionManager.class);
+        SchedulerService scheduler = new SchedulerService(
+                deviceRepository, reservationService, adaptive, firstAvailable, sessionManager
+        );
+
+        Organization org = new Organization();
+        org.setId(1L);
+
+        User faculty = new User();
+        faculty.setId(5L);
+        faculty.setFullName("Prof. Sharma");
+
+        Lab limitedLab = new Lab();
+        limitedLab.setId(100L);
+        limitedLab.setName("SOCS LAB");
+        limitedLab.setIsActive(true);
+        limitedLab.setFaculty(faculty);
+
+        Lab closedLab = new Lab();
+        closedLab.setId(101L);
+        closedLab.setName("SOCS LAB 2");
+        closedLab.setIsActive(true);
+        closedLab.setFaculty(null);
+
+        Device labPc = new Device();
+        labPc.setId(11L);
+        labPc.setHostname("LAB-PC-1");
+        labPc.setEnabled(true);
+        labPc.setStatus(Device.DeviceStatus.ONLINE);
+        labPc.setOrganization(org);
+        labPc.setLab(limitedLab);
+        labPc.setTotalCpuCores(8);
+        labPc.setUsedCpuCores(0);
+        labPc.setTotalRamBytes(16L * 1024 * 1024 * 1024);
+        labPc.setUsedRamBytes(0L);
+        labPc.setTotalDiskBytes(200L * 1024 * 1024 * 1024);
+        labPc.setUsedDiskBytes(0L);
+
+        Device poolPc = new Device();
+        poolPc.setId(12L);
+        poolPc.setHostname("TSK");
+        poolPc.setEnabled(true);
+        poolPc.setStatus(Device.DeviceStatus.ONLINE);
+        poolPc.setOrganization(org);
+        poolPc.setLab(null);
+        poolPc.setTotalCpuCores(4);
+        poolPc.setUsedCpuCores(0);
+        poolPc.setTotalRamBytes(8L * 1024 * 1024 * 1024);
+        poolPc.setUsedRamBytes(0L);
+        poolPc.setTotalDiskBytes(100L * 1024 * 1024 * 1024);
+        poolPc.setUsedDiskBytes(0L);
+
+        Device closedPc = new Device();
+        closedPc.setId(13L);
+        closedPc.setHostname("CLOSED-PC");
+        closedPc.setEnabled(true);
+        closedPc.setStatus(Device.DeviceStatus.ONLINE);
+        closedPc.setOrganization(org);
+        closedPc.setLab(closedLab);
+        closedPc.setTotalCpuCores(16);
+        closedPc.setUsedCpuCores(0);
+        closedPc.setTotalRamBytes(32L * 1024 * 1024 * 1024);
+        closedPc.setUsedRamBytes(0L);
+        closedPc.setTotalDiskBytes(500L * 1024 * 1024 * 1024);
+        closedPc.setUsedDiskBytes(0L);
+
+        WebSocketSession wsSession = mock(WebSocketSession.class);
+        when(sessionManager.getSession(11L)).thenReturn(Optional.of(wsSession));
+        when(sessionManager.getSession(12L)).thenReturn(Optional.of(wsSession));
+        when(sessionManager.getSession(13L)).thenReturn(Optional.of(wsSession));
+        when(deviceRepository.findByOrganizationIdWithLabDetails(1L)).thenReturn(List.of(labPc, poolPc, closedPc));
+
+        Reservation upcoming = new Reservation();
+        upcoming.setRecurring(false);
+        upcoming.setDescription("AI Lab Practical");
+        upcoming.setLabName("SOCS LAB");
+        upcoming.setTimeZone("Asia/Kolkata");
+        LocalDateTime nowIst = LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata"));
+        upcoming.setStartTime(nowIst.plusMinutes(45));
+        upcoming.setEndTime(nowIst.plusMinutes(105));
+        when(reservationRepository.findByLabId(100L)).thenReturn(List.of(upcoming));
+
+        java.util.Map<String, Object> avail = scheduler.getClusterAvailability(1L);
+        java.util.Map<String, Object> summary = (java.util.Map<String, Object>) avail.get("summary");
+        assertEquals(2, summary.get("freeNowNodes"));
+        assertEquals(1, summary.get("closedLabNodes"));
+        assertEquals(8, summary.get("maxSingleNodeCpuFree"));
+
+        List<java.util.Map<String, Object>> matrix = (List<java.util.Map<String, Object>>) avail.get("durationMatrix");
+        // 30 minutes -> 2 nodes (max 8 CPU), 2 hours -> 1 node (TSK only, 4 CPU)
+        java.util.Map<String, Object> row30m = matrix.get(0);
+        java.util.Map<String, Object> row2h = matrix.get(2);
+        assertEquals(2, row30m.get("eligibleNodes"));
+        assertEquals(8, row30m.get("maxCpuCores"));
+        assertEquals(1, row2h.get("eligibleNodes"));
+        assertEquals(4, row2h.get("maxCpuCores"));
+    }
 }

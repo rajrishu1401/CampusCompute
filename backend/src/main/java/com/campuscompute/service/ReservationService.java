@@ -223,6 +223,67 @@ public class ReservationService {
             long freeMinutesRemaining
     ) {}
 
+    public record UpcomingLabSlot(
+            Long labId,
+            String labName,
+            String description,
+            Instant startTime,
+            Instant endTime,
+            boolean activeNow,
+            boolean recurring
+    ) {}
+
+    /**
+     * List active and upcoming reservation slots for a lab within lookaheadMs, with UTC Instants
+     * derived from each reservation's IANA timezone.
+     */
+    public List<UpcomingLabSlot> getUpcomingSlotsForLab(Long labId, Instant fromInstant, long lookaheadMs) {
+        if (labId == null || fromInstant == null) {
+            return List.of();
+        }
+        Instant horizonInstant = fromInstant.plusMillis(Math.max(60_000L, lookaheadMs));
+        List<Reservation> labReservations = reservationRepository.findByLabId(labId);
+        List<UpcomingLabSlot> slots = new java.util.ArrayList<>();
+
+        for (Reservation r : labReservations) {
+            ZoneId zone = resolveZone(r.getTimeZone());
+            String desc = (r.getDescription() != null && !r.getDescription().isBlank())
+                    ? r.getDescription() : "Scheduled Class";
+            String labName = r.getLabName() != null ? r.getLabName() : "Lab " + labId;
+
+            if (!Boolean.TRUE.equals(r.getRecurring())) {
+                Instant startInst = r.getStartTime().atZone(zone).toInstant();
+                Instant endInst = r.getEndTime().atZone(zone).toInstant();
+                if (endInst.isAfter(fromInstant) && startInst.isBefore(horizonInstant)) {
+                    boolean activeNow = !fromInstant.isBefore(startInst) && fromInstant.isBefore(endInst);
+                    slots.add(new UpcomingLabSlot(labId, labName, desc, startInst, endInst, activeNow, false));
+                }
+            } else if (r.getDayOfWeek() != null) {
+                LocalTime startT = r.getStartTime().toLocalTime();
+                LocalTime endT = r.getEndTime().toLocalTime();
+                if (!endT.isAfter(startT)) {
+                    continue;
+                }
+                LocalDate winStartDate = LocalDateTime.ofInstant(fromInstant, zone).toLocalDate();
+                LocalDate winEndDate = LocalDateTime.ofInstant(horizonInstant, zone).toLocalDate();
+                for (LocalDate d = winStartDate; !d.isAfter(winEndDate); d = d.plusDays(1)) {
+                    if ((d.getDayOfWeek().getValue() % 7) != r.getDayOfWeek()) {
+                        continue;
+                    }
+                    Instant startInst = LocalDateTime.of(d, startT).atZone(zone).toInstant();
+                    Instant endInst = LocalDateTime.of(d, endT).atZone(zone).toInstant();
+                    if (endInst.isAfter(fromInstant) && startInst.isBefore(horizonInstant)) {
+                        boolean activeNow = !fromInstant.isBefore(startInst) && fromInstant.isBefore(endInst);
+                        slots.add(new UpcomingLabSlot(labId, labName, desc, startInst, endInst, activeNow, true));
+                    }
+                }
+            }
+        }
+
+        slots.sort(Comparator.comparing(UpcomingLabSlot::startTime));
+        return slots;
+    }
+
     /**
      * Find the earliest class reservation overlapping [startInstant, startInstant + durationMs)
      * in each reservation's own IANA timezone. Returns empty if the lab is free for the full duration.
