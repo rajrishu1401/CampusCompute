@@ -16,18 +16,19 @@ All documents in this guide focus purely on **architecture, workflows, and engin
 | [04 — Service URLs, Tunneling & Terminals](04_CONTAINER_URLS_AND_ACCESS.md) | Networking & Access | How public HTTPS URLs (`trycloudflare.com`) are generated for web containers, how raw TCP bridging works for databases, and how browser terminals stream over WebSockets. |
 | [05 — Scheduling, Availability & Governance](05_SCHEDULING_AVAILABILITY_AND_GOVERNANCE.md) | Core Algorithms & Security | Adaptive 5-factor scheduling, closed/faculty-less lab blocking, IANA timezone bookings, the 48-hour sweep-line availability engine, and multi-layer RBAC security. |
 | [06 — Complete Features Guide](06_COMPLETE_FEATURES_GUIDE.md) | Portals & Capabilities | Exhaustive feature walkthrough for Organization Admins, Lab Faculty, Students, and Root Administrators. |
-| [07 — Viva Q&A & Design Defense](07_VIVA_QA_AND_DESIGN_DEFENSE.md) | Exam & Defense Prep | Architectural "Why X vs Y?" trade-offs, entity schema walkthrough, failure edge cases, testing evidence, and honest limitations. |
+
 
 ---
 
-## Team Member Role-Specific Viva Study Guides
+## Team Preparation Materials
 
 | Team Member | Primary Role | Study & Viva Sheet |
 | :--- | :--- | :--- |
-| **Member 1 – Cloud A** | Cloud Broker & Scheduler | [ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md](ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md) |
-| **Member 2 – Cloud B** | Compute Node & Docker | [ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md](ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md) |
-| **Member 3 – Cloud C** | Infrastructure, Networking & Monitoring | [ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md](ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md) |
-| **Member 4 – Full Stack** | Web Platform | [ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md](ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md) |
+| **All Members** | Project-wide design defense | [Viva Q&A & Design Defense](team/07_VIVA_QA_AND_DESIGN_DEFENSE.md) |
+| **Member 1 – Cloud A** | Cloud Broker & Scheduler | [ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md](team/ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md) |
+| **Member 2 – Cloud B** | Compute Node & Docker | [ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md](team/ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md) |
+| **Member 3 – Cloud C** | Infrastructure, Networking & Monitoring | [ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md](team/ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md) |
+| **Member 4 – Full Stack** | Web Platform | [ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md](team/ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md) |
 
 ---
 

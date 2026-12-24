@@ -128,10 +128,10 @@ Major/
 ├── frontend/                   # React 18 + MUI multi-portal web application (Student, Faculty, Admin, Root)
 ├── agent/                      # Cross-platform Python edge agent, Docker sandbox manager, tunnels, OTA updater
 ├── agent-installer/            # Windows Two-Step GUI installer (PyInstaller + Tkinter + NSSM + Session-0 task)
-├── docs/                       # Viva-ready conceptual documentation & per-member role preparation guides
-├── reports/                    # UPES End-Term Report (LaTeX + PDF), PPT content guide & 12 Draw.io/PNG diagrams
-├── CampusCompute_SRS.pdf       # Software Requirements Specification (SRS)
-├── CampusCompute_SRS.tex       # SRS LaTeX source
+├── docs/                       # Conceptual documentation and team preparation materials
+│   └── team/                   # Viva Q&A and per-member role preparation guides
+├── reports/                    # Reports, presentation content, SRS and diagrams
+│   └── srs/                    # Software Requirements Specification (PDF, LaTeX and logo)
 ├── docker-compose.yml          # Local PostgreSQL development stack
 └── README.md                   # Project overview and quick-start guide
 ```
@@ -148,13 +148,13 @@ Major/
   - [04 — Container URLs & Access Bridges](docs/04_CONTAINER_URLS_AND_ACCESS.md)
   - [05 — Scheduling, Availability & Governance](docs/05_SCHEDULING_AVAILABILITY_AND_GOVERNANCE.md)
   - [06 — Complete Features Guide](docs/06_COMPLETE_FEATURES_GUIDE.md)
-  - [07 — Viva Q&A & Design Defense](docs/07_VIVA_QA_AND_DESIGN_DEFENSE.md)
-  - Individual Role Guides: [Member 1](docs/ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md), [Member 2](docs/ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md), [Member 3](docs/ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md), [Member 4](docs/ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md)
+  - Team preparation materials: [Viva Q&A & Design Defense](docs/team/07_VIVA_QA_AND_DESIGN_DEFENSE.md)
+  - Individual Role Guides: [Member 1](docs/team/ROLE_MEMBER_1_CLOUD_BROKER_AND_SCHEDULER.md), [Member 2](docs/team/ROLE_MEMBER_2_COMPUTE_NODE_AND_DOCKER.md), [Member 3](docs/team/ROLE_MEMBER_3_INFRA_NETWORKING_AND_SECURITY.md), [Member 4](docs/team/ROLE_MEMBER_4_FULLSTACK_WEB_PLATFORM.md)
 - **Academic Reports (`reports/`):**
   - [End-Term Project Report (PDF)](reports/CampusCompute_Final_Report.pdf) & [LaTeX Source](reports/CampusCompute_Final_Report.tex)
   - [End-Term Presentation Content (12 Slides)](reports/CampusCompute_EndTerm_PPT_Content.md)
   - [Updated System Diagrams (`reports/diagrams/`)](reports/diagrams/)
-  - [Software Requirements Specification (SRS)](CampusCompute_SRS.pdf)
+  - [Software Requirements Specification (SRS, PDF)](reports/srs/CampusCompute_SRS.pdf) & [LaTeX Source](reports/srs/CampusCompute_SRS.tex)
 
 ---
 
